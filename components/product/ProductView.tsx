@@ -142,7 +142,7 @@ export default function ProductView({ productId }: { productId: string }) {
                   </div>
                 )}
                 {soldOut && (
-                  <span className="absolute left-5 top-5 bg-ink/80 px-3 py-1.5 text-[10px] uppercase tracking-luxe text-white backdrop-blur-sm">
+                  <span className="absolute left-5 top-5 bg-scrim/80 px-3 py-1.5 text-[10px] uppercase tracking-luxe text-white backdrop-blur-sm">
                     Sold out
                   </span>
                 )}

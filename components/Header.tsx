@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import Logo from "@/components/Logo";
+import ThemeMenu from "@/components/ThemeMenu";
 import {
   Search,
   User,
@@ -181,6 +182,8 @@ export default function Header({ minimal = false }: { minimal?: boolean }) {
               <Search className="h-[18px] w-[18px]" />
             )}
           </button>
+
+          <ThemeMenu />
 
           <div ref={accountRef} className="relative">
             {isAuthenticated ? (

@@ -9,111 +9,146 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Every colour is a CSS variable (see app/globals.css, "Colour themes"), so the
+      // whole palette can switch with <html data-theme="...">.
       colors: {
         surface: {
-          DEFAULT: "#FFFFFF",
-          raised: "#F4F7F1",
+          DEFAULT: "rgb(var(--c-surface) / <alpha-value>)",
+          raised: "rgb(var(--c-surface-raised) / <alpha-value>)"
         },
-        // Brand rose — components keep `blue-*` class names for CTAs
         blue: {
-          50: "#F0F6F1",
-          100: "#DCEBDF",
-          200: "#B6D3BD",
-          300: "#7FAF8B",
-          400: "#2F6F40",
-          500: "#245C33",
-          600: "#1C4D2A",
-          700: "#153D21",
-          800: "#10301A",
-          900: "#0B2412",
-          950: "#071A0C",
+          "50": "rgb(var(--c-blue-50) / <alpha-value>)",
+          "100": "rgb(var(--c-blue-100) / <alpha-value>)",
+          "200": "rgb(var(--c-blue-200) / <alpha-value>)",
+          "300": "rgb(var(--c-blue-300) / <alpha-value>)",
+          "400": "rgb(var(--c-blue-400) / <alpha-value>)",
+          "500": "rgb(var(--c-blue-500) / <alpha-value>)",
+          "600": "rgb(var(--c-blue-600) / <alpha-value>)",
+          "700": "rgb(var(--c-blue-700) / <alpha-value>)",
+          "800": "rgb(var(--c-blue-800) / <alpha-value>)",
+          "900": "rgb(var(--c-blue-900) / <alpha-value>)",
+          "950": "rgb(var(--c-blue-950) / <alpha-value>)"
         },
         neutral: {
-          50: "#FAFBF8",
-          100: "#EEF2EB",
-          200: "#DDE4D9",
-          300: "#C2CCBE",
-          400: "#97A293",
-          500: "#6E7C70",
-          600: "#56645A",
-          700: "#3f4a41",
-          800: "#29322B",
-          900: "#12241A",
-          950: "#0A140E",
+          "50": "rgb(var(--c-neutral-50) / <alpha-value>)",
+          "100": "rgb(var(--c-neutral-100) / <alpha-value>)",
+          "200": "rgb(var(--c-neutral-200) / <alpha-value>)",
+          "300": "rgb(var(--c-neutral-300) / <alpha-value>)",
+          "400": "rgb(var(--c-neutral-400) / <alpha-value>)",
+          "500": "rgb(var(--c-neutral-500) / <alpha-value>)",
+          "600": "rgb(var(--c-neutral-600) / <alpha-value>)",
+          "700": "rgb(var(--c-neutral-700) / <alpha-value>)",
+          "800": "rgb(var(--c-neutral-800) / <alpha-value>)",
+          "900": "rgb(var(--c-neutral-900) / <alpha-value>)",
+          "950": "rgb(var(--c-neutral-950) / <alpha-value>)"
         },
         slate: {
-          50: "#FAFBF8",
-          100: "#EEF2EB",
-          200: "#DDE4D9",
-          300: "#C2CCBE",
-          400: "#97A293",
-          500: "#6E7C70",
-          600: "#56645A",
-          700: "#3f4a41",
-          800: "#29322B",
-          900: "#12241A",
-          950: "#0A140E",
+          "50": "rgb(var(--c-neutral-50) / <alpha-value>)",
+          "100": "rgb(var(--c-neutral-100) / <alpha-value>)",
+          "200": "rgb(var(--c-neutral-200) / <alpha-value>)",
+          "300": "rgb(var(--c-neutral-300) / <alpha-value>)",
+          "400": "rgb(var(--c-neutral-400) / <alpha-value>)",
+          "500": "rgb(var(--c-neutral-500) / <alpha-value>)",
+          "600": "rgb(var(--c-neutral-600) / <alpha-value>)",
+          "700": "rgb(var(--c-neutral-700) / <alpha-value>)",
+          "800": "rgb(var(--c-neutral-800) / <alpha-value>)",
+          "900": "rgb(var(--c-neutral-900) / <alpha-value>)",
+          "950": "rgb(var(--c-neutral-950) / <alpha-value>)"
         },
         gray: {
-          50: "#FAFBF8",
-          100: "#EEF2EB",
-          200: "#DDE4D9",
-          300: "#C2CCBE",
-          400: "#97A293",
-          500: "#6E7C70",
-          600: "#56645A",
-          700: "#3f4a41",
-          800: "#29322B",
-          900: "#12241A",
-          950: "#0A140E",
+          "50": "rgb(var(--c-neutral-50) / <alpha-value>)",
+          "100": "rgb(var(--c-neutral-100) / <alpha-value>)",
+          "200": "rgb(var(--c-neutral-200) / <alpha-value>)",
+          "300": "rgb(var(--c-neutral-300) / <alpha-value>)",
+          "400": "rgb(var(--c-neutral-400) / <alpha-value>)",
+          "500": "rgb(var(--c-neutral-500) / <alpha-value>)",
+          "600": "rgb(var(--c-neutral-600) / <alpha-value>)",
+          "700": "rgb(var(--c-neutral-700) / <alpha-value>)",
+          "800": "rgb(var(--c-neutral-800) / <alpha-value>)",
+          "900": "rgb(var(--c-neutral-900) / <alpha-value>)",
+          "950": "rgb(var(--c-neutral-950) / <alpha-value>)"
         },
-        red: { 50: "#FEF2F2", 100: "#FEE2E2", 600: "#DC2626" },
-        green: { 50: "#ECFDF3", 100: "#D1FAE5", 600: "#059669", 700: "#047857" },
-        orange: { 50: "#FFF7ED", 600: "#EA580C" },
+        red: {
+          "50": "rgb(var(--c-red-50) / <alpha-value>)",
+          "100": "rgb(var(--c-red-100) / <alpha-value>)",
+          "600": "rgb(var(--c-red-600) / <alpha-value>)"
+        },
+        green: {
+          "50": "rgb(var(--c-green-50) / <alpha-value>)",
+          "100": "rgb(var(--c-green-100) / <alpha-value>)",
+          "600": "rgb(var(--c-green-600) / <alpha-value>)",
+          "700": "rgb(var(--c-green-700) / <alpha-value>)"
+        },
+        orange: {
+          "50": "rgb(var(--c-orange-50) / <alpha-value>)",
+          "600": "rgb(var(--c-orange-600) / <alpha-value>)"
+        },
         amber: {
-          50: "#FFFBEB",
-          electric: "#1C4D2A",
+          "50": "rgb(var(--c-amber-50) / <alpha-value>)",
+          electric: "rgb(var(--c-amber-electric) / <alpha-value>)"
         },
-        // Semantic aliases reused across the storefront
-        obsidian: "#FFFFFF",
-        charcoal: "#FFFFFF",
-        espresso: "#F4F7F1",
+        obsidian: "rgb(var(--c-obsidian) / <alpha-value>)",
+        charcoal: "rgb(var(--c-charcoal) / <alpha-value>)",
+        espresso: "rgb(var(--c-espresso) / <alpha-value>)",
         gold: {
-          DEFAULT: "#1C4D2A",
-          soft: "#2F6F40",
-          deep: "#153D21",
+          DEFAULT: "rgb(var(--c-gold) / <alpha-value>)",
+          soft: "rgb(var(--c-gold-soft) / <alpha-value>)",
+          deep: "rgb(var(--c-gold-deep) / <alpha-value>)"
         },
         copper: {
-          DEFAULT: "#1C4D2A",
-          light: "#7FAF8B",
-          dark: "#10301A",
-          ember: "#245C33",
+          DEFAULT: "rgb(var(--c-copper) / <alpha-value>)",
+          light: "rgb(var(--c-copper-light) / <alpha-value>)",
+          dark: "rgb(var(--c-copper-dark) / <alpha-value>)",
+          ember: "rgb(var(--c-copper-ember) / <alpha-value>)"
         },
         titanium: {
-          DEFAULT: "#12241A",
-          muted: "#56645A",
-          dark: "#DDE4D9",
+          DEFAULT: "rgb(var(--c-titanium) / <alpha-value>)",
+          muted: "rgb(var(--c-titanium-muted) / <alpha-value>)",
+          dark: "rgb(var(--c-titanium-dark) / <alpha-value>)"
         },
         petal: {
-          DEFAULT: "#FFFFFF",
-          soft: "#F4F7F1",
-          deep: "#E4ECE0",
+          DEFAULT: "rgb(var(--c-petal) / <alpha-value>)",
+          soft: "rgb(var(--c-petal-soft) / <alpha-value>)",
+          deep: "rgb(var(--c-petal-deep) / <alpha-value>)"
         },
-        ink: "#12241A",
-        // Lyrish logo colours
+        ink: "rgb(var(--c-ink) / <alpha-value>)",
         forest: {
-          DEFAULT: "#123B1C",
-          light: "#1C4D2A",
-          deep: "#0B2A13",
+          DEFAULT: "rgb(var(--c-forest) / <alpha-value>)",
+          light: "rgb(var(--c-forest-light) / <alpha-value>)",
+          deep: "rgb(var(--c-forest-deep) / <alpha-value>)"
         },
-        cream: "#F8F3E6",
+        cream: "rgb(var(--c-cream) / <alpha-value>)",
         sage: {
-          DEFAULT: "#5E7A6E",
-          soft: "#A8BDB2",
+          DEFAULT: "rgb(var(--c-sage) / <alpha-value>)",
+          soft: "rgb(var(--c-sage-soft) / <alpha-value>)"
         },
         emerald: {
-          abyss: "#F4F7F1",
+          abyss: "rgb(var(--c-emerald-abyss) / <alpha-value>)"
         },
+        stage: {
+          DEFAULT: "rgb(var(--c-stage) / <alpha-value>)",
+          top: "rgb(var(--c-stage-top) / <alpha-value>)"
+        },
+        line: "rgb(var(--c-line) / <alpha-value>)",
+        eyebrow: "rgb(var(--c-eyebrow) / <alpha-value>)",
+        studio: {
+          "1": "rgb(var(--c-studio-1) / <alpha-value>)",
+          "2": "rgb(var(--c-studio-2) / <alpha-value>)",
+          "3": "rgb(var(--c-studio-3) / <alpha-value>)",
+          "4": "rgb(var(--c-studio-4) / <alpha-value>)"
+        }
+      },
+      // Fills: on the dark theme a "white" card is dark and an "ink" button is green, while
+      // text-white / text-ink keep their meaning.
+      backgroundColor: {
+        white: "rgb(var(--c-bg-white) / <alpha-value>)",
+        ink: "rgb(var(--c-bg-ink) / <alpha-value>)",
+        scrim: "rgb(var(--c-scrim) / <alpha-value>)",
+      },
+      gradientColorStops: {
+        white: "rgb(var(--c-bg-white) / <alpha-value>)",
+        ink: "rgb(var(--c-bg-ink) / <alpha-value>)",
+        "ink-deep": "rgb(var(--c-bg-ink-deep) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-outfit)", "system-ui", "sans-serif"],

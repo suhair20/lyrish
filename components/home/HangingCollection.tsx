@@ -16,6 +16,8 @@ import RailGarment, {
 } from "@/components/home/hanging/RailGarment";
 import GarmentDetail from "@/components/home/hanging/GarmentDetail";
 import Rope, { ropeSag, ropeY } from "@/components/home/hanging/Rope";
+import KurtiIllustration from "@/components/home/hanging/KurtiIllustration";
+import type { RailScene, SceneItem } from "@/components/home/hanging/railScene";
 
 export type { HangingPiece };
 export { DEFAULT_HANGING_PIECES };
@@ -49,6 +51,40 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const HOOK_Y = 0.03;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Same-origin, resized copy of a photo, so the 3D scene can read its pixels. */
+const sceneImageUrl = (src: string) =>
+  src.startsWith("/") && !src.startsWith("//")
+    ? src
+    : `/_next/image?url=${encodeURIComponent(src)}&w=640&q=80`;
+
+function hasWebGL() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+/** Standalone SVG markup of a rendered illustration, without its own hanger and shadow. */
+function illustrationMarkup(svg: SVGSVGElement | null) {
+  if (!svg) return undefined;
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const cloth = clone.querySelector(":scope > g[filter]");
+  let next = cloth?.nextElementSibling;
+  while (next) {
+    const after = next.nextElementSibling;
+    next.remove();
+    next = after;
+  }
+  clone.querySelector(":scope > ellipse")?.remove();
+  clone.removeAttribute("class");
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  clone.setAttribute("width", "400");
+  clone.setAttribute("height", "1060");
+  return new XMLSerializer().serializeToString(clone);
+}
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function productsToItems(products: Product[]): RailItem[] {
@@ -133,7 +169,20 @@ export default function HangingCollection({
   const [hovered, setHovered] = useState<number | null>(null);
   const [detail, setDetail] = useState<number | null>(null);
 
+  // 3D rail (WebGL); the flat DOM rail is the fallback.
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const artRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<RailScene | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const [sceneStep, setSceneStep] = useState(0);
+  const [fallbackDue, setFallbackDue] = useState(false);
+  const [sceneMounted, setSceneMounted] = useState(false);
+
   const m = metricsFor(width, height, hero);
+  const use3d = sceneReady && !sceneFailed;
+  const step = use3d && sceneStep > 0 ? sceneStep : m.step;
+  const showDom = !use3d && (sceneFailed || fallbackDue);
   const Title = hero ? "h1" : "h2";
 
   // Start in the middle of the rail whenever the line-up changes.
@@ -195,8 +244,8 @@ export default function HangingCollection({
   );
 
   // Live values for the window-level pointer handlers.
-  const live = useRef({ active, step: m.step, count });
-  live.current = { active, step: m.step, count };
+  const live = useRef({ active, step, count });
+  live.current = { active, step, count };
 
   const pointer = useRef<{
     startX: number;
@@ -303,6 +352,16 @@ export default function HangingCollection({
     }
   };
 
+  const onStageClick = (e: React.MouseEvent) => {
+    if (!use3d) return;
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    const index = sceneRef.current?.pick(e.clientX, e.clientY);
+    if (index !== null && index !== undefined) onGarmentClick(index);
+  };
+
   const onGarmentClick = (index: number) => {
     if (suppressClick.current) {
       suppressClick.current = false;
@@ -323,8 +382,81 @@ export default function HangingCollection({
 
   /* ── Layout ──────────────────────────────────────────────────────── */
 
-  const virtual = active - drag / m.step;
-  const stageH = m.railTop + m.sag + m.itemH * m.activeScale + 28;
+  const virtual = active - drag / step;
+  const domStageH = m.railTop + m.sag + m.itemH * m.activeScale + 28;
+  // The 3D rail scales to whatever room it has, so as a banner it fills the first screen.
+  const stageH =
+    hero && height > 0 && !sceneFailed
+      ? Math.round(clamp(height - (width < 640 ? 330 : 300), 380, domStageH))
+      : domStageH;
+
+  /* ── 3D scene ────────────────────────────────────────────────────── */
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !hasWebGL()) {
+      setSceneFailed(true);
+      return;
+    }
+    let cancelled = false;
+    const due = window.setTimeout(() => setFallbackDue(true), 1500);
+    import("@/components/home/hanging/railScene")
+      .then(({ createRailScene }) => {
+        if (cancelled) return;
+        sceneRef.current = createRailScene({
+          canvas,
+          reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          onHover: setHovered,
+          onLayout: setSceneStep,
+          onReady: () => setSceneReady(true),
+        });
+        setSceneMounted(true);
+      })
+      .catch(() => setSceneFailed(true));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(due);
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !count) return;
+    const sceneItems: SceneItem[] = items.map((item) => ({
+      id: item.id,
+      image: item.images[0] ? sceneImageUrl(item.images[0]) : undefined,
+      svg: illustrationMarkup(
+        artRef.current?.querySelector<SVGSVGElement>(`[data-art="${CSS.escape(item.id)}"] svg`) ?? null
+      ),
+      label: item.price !== undefined ? formatPrice(item.price) : "New",
+    }));
+    scene.setItems(sceneItems);
+  }, [items, count, sceneMounted]);
+
+  useEffect(() => {
+    sceneRef.current?.setSize(width, stageH);
+  }, [width, stageH, sceneMounted]);
+
+  useEffect(() => {
+    sceneRef.current?.setTarget(virtual, dragging);
+  }, [virtual, dragging, sceneMounted]);
+
+  useEffect(() => {
+    if (entered) sceneRef.current?.enter();
+  }, [entered, sceneMounted, sceneReady]);
+
+  // Only animate while the rail is on screen.
+  useEffect(() => {
+    const node = stageRef.current;
+    if (!node || !sceneMounted) return;
+    const observer = new IntersectionObserver(([entry]) =>
+      sceneRef.current?.setRunning(entry.isIntersecting)
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [sceneMounted]);
   const focusIndex = hovered ?? active;
   const focusItem = items[focusIndex];
   const progress = count > 1 ? clamp(virtual / (count - 1), 0, 1) : 0;
@@ -336,11 +468,11 @@ export default function HangingCollection({
       aria-labelledby="hanging-collection-title"
       className={`relative isolate overflow-hidden ${
         hero
-          ? "flex min-h-[calc(100svh-4rem)] flex-col justify-between border-b border-[#e1e8dd] md:min-h-[calc(100svh-5rem)]"
-          : "border-y border-[#e1e8dd]"
+          ? "flex min-h-[calc(100svh-4rem)] flex-col justify-between border-b border-line md:min-h-[calc(100svh-5rem)]"
+          : "border-y border-line"
       }`}
       style={{
-        background: `linear-gradient(180deg, #FFFFFF 0%, ${STAGE_BG} 38%, ${STAGE_BG} 100%)`,
+        background: `var(--stage-bg, linear-gradient(180deg, rgb(var(--c-stage-top)) 0%, ${STAGE_BG} 38%, ${STAGE_BG} 100%))`,
       }}
     >
       <header
@@ -350,7 +482,7 @@ export default function HangingCollection({
           entered ? "translate-y-0 opacity-100" : "translate-y-5 opacity-0"
         }`}
       >
-        <p className="eyebrow text-[#6E7C70]">{eyebrow}</p>
+        <p className="eyebrow text-eyebrow">{eyebrow}</p>
         <Title
           id="hanging-collection-title"
           className={`mt-3 font-display font-medium leading-[1.12] tracking-tight text-ink ${
@@ -375,14 +507,47 @@ export default function HangingCollection({
         onWheel={onWheel}
         onKeyDown={onKeyDown}
         onDragStart={(e) => e.preventDefault()}
+        onClick={onStageClick}
         className={`relative mt-6 select-none outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/30 sm:mt-8 ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
         style={{ height: stageH }}
       >
-        <Rope width={width} top={m.railTop} sag={m.sag} />
+        <canvas
+          ref={canvasRef}
+          aria-hidden
+          className="absolute inset-0 h-full w-full transition-opacity duration-700"
+          style={{ opacity: use3d ? 1 : 0 }}
+        />
 
-        {items.map((item, i) => {
+        {use3d && (
+          <ul className="sr-only">
+            {items.map((item, i) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => (i === active ? setDetail(i) : goTo(i))}
+                  onFocus={() => {
+                    setHovered(i);
+                    sceneRef.current?.setFocus(i);
+                  }}
+                  onBlur={() => {
+                    setHovered(null);
+                    sceneRef.current?.setFocus(null);
+                  }}
+                  aria-current={i === active ? "true" : undefined}
+                >
+                  {item.name}
+                  {item.price !== undefined ? `, ${formatPrice(item.price)}` : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {showDom && <Rope width={width} top={m.railTop} sag={m.sag} />}
+
+        {showDom && items.map((item, i) => {
           const d = i - virtual;
           const near = Math.max(0, 1 - Math.abs(d));
           const x = d * m.step + m.spread * clamp(d, -1, 1);
@@ -454,7 +619,7 @@ export default function HangingCollection({
                       className="pointer-events-none absolute flex flex-col items-center"
                       style={{ left: "64%", top: m.itemW * 0.02 }}
                     >
-                      <span className="h-3 w-px bg-[#6E7C70]/60" />
+                      <span className="h-3 w-px bg-eyebrow/60" />
                       <span
                         className={`rounded-[3px] px-1.5 py-[3px] text-[9px] font-semibold leading-none tracking-wide shadow-sm transition-colors duration-500 ${
                           isActive ? "bg-ink text-white" : "bg-white text-ink"
@@ -474,12 +639,12 @@ export default function HangingCollection({
         <div
           aria-hidden
           className="pointer-events-none absolute inset-y-0 left-0 z-[200] w-10 sm:w-24"
-          style={{ background: `linear-gradient(90deg, ${STAGE_BG}, transparent)` }}
+          style={{ background: `linear-gradient(90deg, var(--rail-edge, ${STAGE_BG}), transparent)` }}
         />
         <div
           aria-hidden
           className="pointer-events-none absolute inset-y-0 right-0 z-[200] w-10 sm:w-24"
-          style={{ background: `linear-gradient(270deg, ${STAGE_BG}, transparent)` }}
+          style={{ background: `linear-gradient(270deg, var(--rail-edge, ${STAGE_BG}), transparent)` }}
         />
       </div>
 
@@ -556,6 +721,15 @@ export default function HangingCollection({
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
+      </div>
+
+      {/* Artwork the 3D scene rasterises for pieces without photos */}
+      <div ref={artRef} hidden aria-hidden>
+        {items.map((item) => (
+          <div key={item.id} data-art={item.id}>
+            <KurtiIllustration variant={item.variant} title={item.name} hemExtra={item.drop} />
+          </div>
+        ))}
       </div>
 
       {detail !== null && items[detail] && (

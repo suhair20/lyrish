@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Outfit } from "next/font/google";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
+import { themeBootScript } from "@/lib/theme";
 import {
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -42,6 +43,8 @@ export default function RootLayout({
   return (
     <html lang="en" className="overflow-x-clip bg-obsidian" suppressHydrationWarning>
       <head>
+        {/* Apply the chosen colour theme before the page paints (see lib/theme.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         {/* Show the opening animation once per browser session (key: INTRO_SEEN_KEY in IntroPage). */}
         <script
           dangerouslySetInnerHTML={{

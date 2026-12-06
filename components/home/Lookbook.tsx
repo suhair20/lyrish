@@ -1,55 +1,71 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
-import type { Product } from "@/lib/types";
+import type { Look, Product } from "@/lib/types";
 import { useSwipeRail } from "@/components/home/lookbook/useSwipeRail";
 import ShopSheet from "@/components/home/lookbook/ShopSheet";
 
 type Props = {
-  /** Each product is one look: its first photo should show a model wearing it. */
-  products: Product[];
+  /** Styled looks from the database. When there are none, products are shown as single-piece looks. */
+  looks?: Look[];
+  products?: Product[];
   eyebrow?: string;
   title?: string;
-  subtitle?: string;
 };
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-/** Where the "shop this piece" dot sits on the photo, roughly on the kurti's chest. */
-const PIN = { left: "50%", top: "40%" };
+/** Virtual camera: distance to the stage, and how far back each neighbouring look stands. */
+const CAMERA = { perspective: 1200, depthStep: 300 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const pad = (n: number) => String(n).padStart(2, "0");
 const price = (n?: number) => (typeof n === "number" ? `₹${n.toLocaleString("en-IN")}` : "");
+const words = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+
+/** Products without a styled look become one-piece looks, shown as framed photos. */
+function looksFromProducts(products: Product[]): Look[] {
+  return products
+    .filter((p) => p.images?.[0]?.url)
+    .map((p) => ({
+      _id: `p-${p._id}`,
+      title: p.name,
+      image: { url: p.images![0].url, width: 600, height: 900 },
+      cutout: false,
+      pieces: [{ product: p, x: 50, y: 40 }],
+    }));
+}
 
 function metricsFor(width: number) {
-  const cardW = width < 640 ? Math.round(width * 0.54) : width < 1024 ? 260 : 300;
-  const cardH = Math.round(cardW * 1.5);
+  const mobile = width < 640;
+  const figH = mobile ? 430 : width < 1024 ? 500 : 560;
   return {
-    cardW,
-    cardH,
-    step: cardW * 0.88,
-    sideScale: 0.8,
-    focusScale: width < 640 ? 1.32 : 1.22,
+    mobile,
+    figH,
+    stageH: figH + (mobile ? 120 : 140),
+    /** Horizontal distance between neighbouring looks (before perspective). */
+    step: mobile ? width * 0.62 : Math.min(400, width * 0.27),
+    floor: mobile ? 46 : 56,
   };
 }
 
-export default function Lookbook({
-  products,
-  eyebrow = "Lookbook",
-  title = "Styled head to toe.",
-  subtitle = "Swipe through the looks. Tap one to see it up close.",
-}: Props) {
-  const looks = products.filter((p) => p.images?.[0]?.url);
+/** Project a look standing `z` px from the stage plane: on-screen scale and how far its feet rise. */
+function project(z: number, figH: number) {
+  const s = CAMERA.perspective / (CAMERA.perspective - z);
+  return { s, rise: (1 - s) * figH * 0.42 };
+}
+
+export default function Lookbook({ looks: given, products = [], eyebrow = "Lookbook", title = "The Winter '26 Edit" }: Props) {
+  const looks = useMemo(() => (given?.length ? given : looksFromProducts(products)), [given, products]);
   const count = looks.length;
 
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const stripRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(1200);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
   const [shopping, setShopping] = useState<Product | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
 
   const m = metricsFor(width);
 
@@ -65,7 +81,12 @@ export default function Lookbook({
     return () => ro.disconnect();
   }, [count]);
 
-  const goTo = useCallback((i: number) => setActive(clamp(i, 0, count - 1)), [count]);
+  const goTo = useCallback(
+    (i: number) => {
+      setActive(clamp(i, 0, count - 1));
+    },
+    [count]
+  );
 
   const { drag, dragging, onPointerDown, wasDrag } = useSwipeRail({
     count,
@@ -74,29 +95,27 @@ export default function Lookbook({
     onSettle: goTo,
   });
 
-  // Keep the active piece visible in the strip below.
+  // Swiping while a look is in focus steps back out to the line-up.
   useEffect(() => {
-    const strip = stripRef.current;
-    const card = strip?.querySelector<HTMLElement>(`[data-look="${active}"]`);
-    if (!strip || !card) return;
-    strip.scrollTo({
-      left: card.offsetLeft - strip.clientWidth / 2 + card.clientWidth / 2,
-      behavior: "smooth",
-    });
-  }, [active]);
+    if (dragging) setFocused(false);
+  }, [dragging]);
 
   const onLookClick = (i: number) => {
     if (wasDrag()) return;
-    if (i !== active) goTo(i);
-    else if (!focused) setFocused(true);
+    if (i !== active) {
+      setFocused(false);
+      goTo(i);
+    } else if (!focused) setFocused(true);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowLeft") {
       e.preventDefault();
+      setFocused(false);
       goTo(active - 1);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
+      setFocused(false);
       goTo(active + 1);
     } else if (e.key === "Escape" && focused) {
       setFocused(false);
@@ -106,19 +125,29 @@ export default function Lookbook({
   if (!count) return null;
 
   const virtual = active - drag / m.step;
-  const stageH = m.cardH * m.focusScale + 36;
   const current = looks[active];
+  const pieceCount = current.pieces.length;
+  const subtitle = `${words[count] ?? count} looks, styled head to toe. Tap a look, then a pin to shop the piece.`;
 
   return (
-    <section id="lookbook" aria-labelledby="lookbook-title" className="relative overflow-hidden bg-[#F3F6EF]">
-      <div className="mx-auto max-w-[1440px] px-5 pt-12 sm:px-8 sm:pt-16 lg:px-12">
+    <section id="lookbook" aria-labelledby="lookbook-title" className="lookbook-section relative overflow-hidden bg-studio-2">
+      {/* Studio: a seamless backdrop curving into the floor. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "var(--studio-bg, linear-gradient(180deg, rgb(var(--c-studio-1)) 0%, rgb(var(--c-studio-2)) 48%, rgb(var(--c-studio-3)) 78%, rgb(var(--c-studio-4)) 100%))",
+          }}
+        />
+        <div className="absolute left-1/2 top-[30%] h-[70%] w-[120%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgb(var(--c-studio-glow)/0.85),rgb(var(--c-studio-glow)/0))]" />
+      </div>
+
+      <div className="relative mx-auto max-w-[1440px] px-5 pt-12 sm:px-8 sm:pt-16 lg:px-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="eyebrow text-[#6E7C70]">{eyebrow}</p>
-            <h2
-              id="lookbook-title"
-              className="mt-2 font-display text-3xl font-medium tracking-tight text-ink sm:text-4xl"
-            >
+            <p className="eyebrow text-eyebrow">{eyebrow}</p>
+            <h2 id="lookbook-title" className="mt-2 font-display text-3xl font-medium tracking-tight text-ink sm:text-4xl">
               {title}
             </h2>
             <p className="mt-2 max-w-md text-sm text-titanium-muted">{subtitle}</p>
@@ -126,19 +155,25 @@ export default function Lookbook({
           <div className="hidden items-center gap-2 sm:flex">
             <button
               type="button"
-              onClick={() => goTo(active - 1)}
+              onClick={() => {
+                setFocused(false);
+                goTo(active - 1);
+              }}
               disabled={active === 0}
               aria-label="Previous look"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/15 text-ink transition hover:border-ink disabled:opacity-30"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/15 bg-white/40 text-ink backdrop-blur transition hover:border-ink disabled:opacity-30"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
-              onClick={() => goTo(active + 1)}
+              onClick={() => {
+                setFocused(false);
+                goTo(active + 1);
+              }}
               disabled={active >= count - 1}
               aria-label="Next look"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/15 text-ink transition hover:border-ink disabled:opacity-30"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/15 bg-white/40 text-ink backdrop-blur transition hover:border-ink disabled:opacity-30"
             >
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -156,22 +191,20 @@ export default function Lookbook({
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}
         onDragStart={(e) => e.preventDefault()}
-        className={`relative mt-6 select-none outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/30 ${
+        className={`relative mt-2 select-none outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/30 ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
-        style={{ height: stageH }}
+        style={{ height: m.stageH }}
       >
         {/* Look label + close, while a look is in focus */}
         <div
-          className={`absolute inset-x-0 top-0 z-[60] mx-auto flex max-w-[1440px] items-start justify-between px-5 transition-opacity duration-500 sm:px-8 lg:px-12 ${
+          className={`absolute inset-x-0 top-2 z-[80] mx-auto flex max-w-[1440px] items-start justify-between px-5 transition-opacity duration-500 sm:px-8 lg:px-12 ${
             focused ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted">
-              Look {pad(active + 1)}
-            </p>
-            <p className="font-display text-lg text-ink">{current?.name}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted">Look {pad(active + 1)}</p>
+            <p className="font-display text-xl text-ink">{current.title}</p>
           </div>
           <button
             type="button"
@@ -183,146 +216,178 @@ export default function Lookbook({
           </button>
         </div>
 
-        {/* Floor shadow */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute bottom-3 left-1/2 h-8 w-[70%] max-w-[900px] -translate-x-1/2 rounded-[50%] bg-ink/[0.07] blur-xl"
-        />
-
         {looks.map((look, i) => {
           const d = i - virtual;
-          const near = Math.max(0, 1 - Math.abs(d));
-          const far = Math.min(1, Math.abs(d));
+          const dist = Math.abs(d);
           const isActive = i === active;
+          const aspect = look.image.width / look.image.height;
+          const figW = Math.round(m.figH * (look.cutout === false ? 2 / 3 : aspect));
 
+          // Line-up: neighbours stand further back. In focus: the chosen look steps
+          // forward and the others walk out of frame.
           let x = d * m.step;
-          let scale = m.sideScale + (1 - m.sideScale) * near;
-          let opacity = Math.abs(d) > 2.6 ? 0 : 1 - 0.25 * far;
+          let z = -Math.min(dist, 3) * CAMERA.depthStep;
+          let opacity = dist > 2.7 ? 0 : 1 - 0.12 * Math.min(dist, 2);
+          let blur = Math.min(dist, 2.2) * (m.mobile ? 2.2 : 2.6);
           if (focused) {
-            // The chosen look steps forward; the others walk out of frame.
-            x = d * m.step * 2.6;
-            scale = 1 + (m.focusScale - 1) * near;
-            opacity = near;
+            x = d * m.step * 2.8;
+            z = isActive ? (m.mobile ? 110 : 140) : -CAMERA.depthStep;
+            opacity = isActive ? 1 : 0;
+            blur = isActive ? 0 : 6;
+          } else if (hover === i && dist < 0.5) {
+            z += 30;
           }
+          const { s, rise } = project(z, m.figH);
+          const lift = focused && isActive ? (m.mobile ? 26 : 34) : 0;
 
           return (
             <div
               key={look._id}
-              className="absolute bottom-6 left-1/2"
+              className="absolute left-1/2"
               style={{
-                width: m.cardW,
-                height: m.cardH,
-                marginLeft: -m.cardW / 2,
-                zIndex: 50 - Math.round(Math.abs(d) * 10),
-                transform: `translate3d(${x}px,0,0) scale(${scale})`,
+                bottom: m.floor,
+                width: figW,
+                height: m.figH,
+                marginLeft: -figW / 2,
+                zIndex: 60 - Math.round(dist * 10),
+                transform: `translate3d(${(x * s).toFixed(1)}px, ${(-rise - lift).toFixed(1)}px, 0) scale(${s.toFixed(4)})`,
                 transformOrigin: "50% 100%",
                 opacity,
-                filter: far > 0.05 && !focused ? `blur(${(far * 1.6).toFixed(2)}px)` : "none",
                 transition: dragging
                   ? "none"
-                  : `transform 800ms ${EASE}, opacity 600ms ${EASE}, filter 600ms ${EASE}`,
+                  : `transform 850ms ${EASE}, opacity 650ms ${EASE}, filter 650ms ${EASE}`,
+                pointerEvents: opacity < 0.05 ? "none" : undefined,
               }}
             >
+              {/* Contact shadow on the studio floor */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute left-1/2 top-full -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(28,40,30,0.28),rgba(28,40,30,0))]"
+                style={{ width: Math.max(figW * 1.25, 160), height: 34 }}
+              />
+
               <button
                 type="button"
                 onClick={() => onLookClick(i)}
-                aria-label={`Look ${i + 1}: ${look.name}${isActive && !focused ? " — see it up close" : ""}`}
+                onPointerEnter={() => setHover(i)}
+                onPointerLeave={() => setHover((h) => (h === i ? null : h))}
+                aria-label={`Look ${i + 1}: ${look.title}${isActive && !focused ? ", see it up close" : ""}`}
                 aria-current={isActive ? "true" : undefined}
                 tabIndex={focused && !isActive ? -1 : 0}
-                className="relative block h-full w-full cursor-[inherit] overflow-hidden rounded-[26px] bg-white shadow-[0_24px_48px_-28px_rgba(18,36,26,0.45)] outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
+                className={`relative block h-full w-full cursor-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                  look.cutout === false
+                    ? "overflow-hidden rounded-[24px] bg-white shadow-[0_24px_48px_-28px_rgba(18,36,26,0.45)]"
+                    : "rounded-2xl"
+                }`}
+                style={{
+                  filter: blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none",
+                  transition: dragging ? "none" : `filter 650ms ${EASE}`,
+                }}
               >
                 <Image
-                  src={look.images![0].url}
-                  alt={look.name}
+                  src={look.image.url}
+                  alt={look.title}
                   fill
                   draggable={false}
-                  priority={Math.abs(i - active) <= 1}
-                  sizes="(max-width: 640px) 75vw, 400px"
-                  className="object-cover"
+                  priority={dist <= 1.5}
+                  sizes={`${Math.round(figW * 1.2)}px`}
+                  className={look.cutout === false ? "object-cover" : "object-contain object-bottom drop-shadow-[0_18px_22px_rgba(28,40,30,0.12)]"}
                 />
               </button>
 
-              {/* Shop-the-piece dot */}
-              {isActive && (
-                <button
-                  type="button"
-                  onClick={() => setShopping(look)}
-                  aria-label={`Shop ${look.name}`}
-                  tabIndex={focused ? 0 : -1}
-                  className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 transition-all duration-500 ${
-                    focused ? "scale-100 opacity-100 delay-300" : "pointer-events-none scale-50 opacity-0"
-                  }`}
-                  style={{ left: PIN.left, top: PIN.top, transitionTimingFunction: EASE }}
-                >
-                  <span className="absolute inset-0 animate-ping rounded-full bg-white/70" />
-                  <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-ink shadow-md ring-1 ring-black/5">
-                    1
-                  </span>
-                </button>
-              )}
+              {/* Shop-the-piece pins */}
+              {isActive &&
+                look.pieces.map((piece, n) => (
+                  <button
+                    key={`${piece.product._id}-${n}`}
+                    type="button"
+                    onClick={() => setShopping(piece.product)}
+                    aria-label={`Shop piece ${n + 1}: ${piece.product.name}`}
+                    tabIndex={focused ? 0 : -1}
+                    className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 transition-all duration-500 ${
+                      focused ? "scale-100 opacity-100" : "pointer-events-none scale-50 opacity-0"
+                    }`}
+                    style={{
+                      left: `${piece.x}%`,
+                      top: `${piece.y}%`,
+                      transitionTimingFunction: EASE,
+                      transitionDelay: focused ? `${350 + n * 120}ms` : "0ms",
+                    }}
+                  >
+                    <span className="absolute inset-0 animate-ping rounded-full bg-white/70 [animation-duration:2s]" />
+                    <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-ink shadow-[0_4px_14px_rgba(0,0,0,0.18)] ring-1 ring-black/5">
+                      {n + 1}
+                    </span>
+                  </button>
+                ))}
             </div>
           );
         })}
+
+        {/* Caption + progress, under the floor line */}
+        <div className="absolute inset-x-0 bottom-3 z-[70] flex flex-col items-center gap-2">
+          <p
+            className={`text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted transition-opacity duration-500 ${
+              focused ? "opacity-100" : "opacity-0"
+            }`}
+            aria-hidden={!focused}
+          >
+            Tap a dot to shop the piece
+          </p>
+          <div className="h-[2px] w-24 overflow-hidden rounded-full bg-ink/10">
+            <div
+              className="h-full rounded-full bg-ink"
+              style={{
+                width: `${((clamp(virtual, 0, count - 1) + 1) / count) * 100}%`,
+                transition: dragging ? "none" : `width 850ms ${EASE}`,
+              }}
+            />
+          </div>
+        </div>
       </div>
 
-      <p
-        className={`text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted transition-opacity duration-500 ${
-          focused ? "opacity-100" : "opacity-0"
-        }`}
-        aria-hidden={!focused}
-      >
-        Tap the dot to shop the piece
-      </p>
-
-      {/* Progress */}
-      <div className="mx-auto mt-3 h-[2px] w-24 overflow-hidden rounded-full bg-ink/10">
-        <div
-          className="h-full rounded-full bg-ink"
-          style={{
-            width: `${((clamp(virtual, 0, count - 1) + 1) / count) * 100}%`,
-            transition: dragging ? "none" : `width 800ms ${EASE}`,
-          }}
-        />
-      </div>
-
-      {/* Pieces */}
-      <div className="mx-auto max-w-[1440px] px-5 pb-12 pt-8 sm:px-8 sm:pb-16 lg:px-12">
+      {/* Pieces in the current look */}
+      <div className="relative mx-auto max-w-[1440px] px-5 pb-12 pt-6 sm:px-8 sm:pb-16 lg:px-12">
         <div className="flex items-baseline justify-between">
-          <p className="font-display text-lg text-ink">The Kurti Edit</p>
+          <p key={`t-${current._id}`} className="lookbook-swap font-display text-lg text-ink">
+            {current.title}
+          </p>
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted">
-            {count} pieces
+            {pieceCount} {pieceCount === 1 ? "piece" : "pieces"}
           </p>
         </div>
         <div
-          ref={stripRef}
-          className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto scroll-px-5 px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+          key={`p-${current._id}`}
+          className="lookbook-swap -mx-5 mt-3 flex snap-x gap-3 overflow-x-auto scroll-px-5 px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
         >
-          {looks.map((look, i) => (
+          {current.pieces.map((piece, n) => (
             <div
-              key={look._id}
-              data-look={i}
-              className={`flex w-[260px] shrink-0 snap-start items-center gap-3 rounded-2xl bg-white p-2.5 pr-3 transition ${
-                i === active ? "ring-2 ring-ink" : "ring-1 ring-black/5"
-              }`}
+              key={`${piece.product._id}-${n}`}
+              className="flex w-[270px] shrink-0 snap-start items-center gap-3 rounded-2xl bg-white/90 p-2.5 pr-3 shadow-[0_10px_30px_-20px_rgba(18,36,26,0.4)] ring-1 ring-black/5 backdrop-blur"
             >
               <button
                 type="button"
-                onClick={() => goTo(i)}
+                onClick={() => setShopping(piece.product)}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                aria-label={`Show look ${i + 1}: ${look.name}`}
+                aria-label={`${piece.product.name}, ${price(piece.product.price)}`}
               >
                 <span className="relative h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-petal">
-                  <Image src={look.images![0].url} alt="" fill sizes="48px" className="object-cover" />
+                  {piece.product.images?.[0]?.url && (
+                    <Image src={piece.product.images[0].url} alt="" fill sizes="48px" className="object-cover" />
+                  )}
+                  <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-semibold text-ink shadow">
+                    {n + 1}
+                  </span>
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-medium text-ink">{look.name}</span>
-                  <span className="mt-0.5 block text-xs text-titanium-muted">{price(look.price)}</span>
+                  <span className="block truncate text-xs font-medium text-ink">{piece.product.name}</span>
+                  <span className="mt-0.5 block text-xs text-titanium-muted">{price(piece.product.price)}</span>
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => setShopping(look)}
-                aria-label={`Add ${look.name} to bag`}
+                onClick={() => setShopping(piece.product)}
+                aria-label={`Add ${piece.product.name} to bag`}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-ink transition hover:border-ink"
               >
                 <Plus className="h-4 w-4" />

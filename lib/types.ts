@@ -30,6 +30,22 @@ export type Product = {
   colors?: ProductColor[];
 };
 
+/** One pinned piece in a lookbook look; x and y are % of the photo's width and height. */
+export type LookPiece = {
+  product: Product;
+  x: number;
+  y: number;
+};
+
+export type Look = {
+  _id: string;
+  title: string;
+  image: { url: string; width: number; height: number };
+  /** True when the photo is a cut-out on a transparent background. */
+  cutout?: boolean;
+  pieces: LookPiece[];
+};
+
 export type ProductColor = {
   name: string;
   hex: string;

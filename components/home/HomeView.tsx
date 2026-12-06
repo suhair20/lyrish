@@ -5,7 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { ArrowRight, ShieldCheck, ShoppingBag, PackageSearch, Heart } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import type { Product, Category } from "@/lib/types";
+import type { Product, Category, Look } from "@/lib/types";
 import { useCart } from "@/context/CartContext";
 import ProductCard from "@/components/ui/ProductCard";
 import CategoryBrowser from "@/components/home/CategoryBrowser";
@@ -54,6 +54,7 @@ type HomeSections = {
   spotlight: Product[];
   deals: Product[];
   newArrivals: Product[];
+  looks: Look[];
 };
 
 const EMPTY_HOME: HomeSections = {
@@ -62,6 +63,7 @@ const EMPTY_HOME: HomeSections = {
   spotlight: [],
   deals: [],
   newArrivals: [],
+  looks: [],
 };
 
 function ProductRail({ children }: { children: React.ReactNode }) {
@@ -128,7 +130,7 @@ export default function HomeView() {
     <div>
       <HangingCollection hero products={collection} loading={loading} />
 
-      <Lookbook products={collection} />
+      <Lookbook looks={home.looks} products={collection} />
 
       <div className="mx-auto max-w-7xl space-y-16 px-5 pb-16 pt-12 sm:space-y-24 sm:px-8 sm:pt-20">
         <CollectionCarousel products={collection} />

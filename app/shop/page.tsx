@@ -21,7 +21,7 @@ const PRICE_BANDS = [
     min: 0,
     max: Infinity,
     tone: "from-petal-soft to-white border-neutral-200 text-titanium-muted",
-    active: "from-ink to-neutral-800 border-ink text-white shadow-elevate",
+    active: "from-ink to-ink-deep border-ink text-white shadow-elevate",
   },
   {
     id: "under-1k",
@@ -57,7 +57,7 @@ const PRICE_BANDS = [
     min: 5000,
     max: Infinity,
     tone: "from-petal-soft to-white border-neutral-200 text-titanium-muted",
-    active: "from-ink to-neutral-900 border-ink text-white shadow-elevate",
+    active: "from-ink to-ink border-ink text-white shadow-elevate",
   },
 ] as const;
 

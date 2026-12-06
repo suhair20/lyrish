@@ -7,7 +7,8 @@ import KurtiIllustration from "./KurtiIllustration";
 import type { KurtiVariant } from "./kurtiData";
 
 /** Flat backdrop behind the rail. Product photos are multiplied onto it so white studio backgrounds disappear. */
-export const STAGE_BG = "#F3F6EF";
+/** Rail backdrop; follows the colour theme (--c-stage in globals.css). */
+export const STAGE_BG = "rgb(var(--c-stage))";
 
 export type RailItem = {
   id: string;
@@ -100,7 +101,7 @@ export default function RailGarment({
     <div className="relative w-full" style={{ aspectRatio: "200 / 530" }}>
       <div
         className="absolute inset-x-[4%] bottom-0 top-[7.4%]"
-        style={{ backgroundColor: STAGE_BG }}
+        style={{ background: `var(--rail-card-bg, ${STAGE_BG})` }}
       >
         <Image
           src={src}
@@ -109,7 +110,7 @@ export default function RailGarment({
           sizes={sizes}
           priority={priority}
           draggable={false}
-          className="object-contain object-top mix-blend-multiply"
+          className="rail-photo object-contain object-top mix-blend-multiply"
         />
       </div>
       <Hanger className="absolute inset-x-0 top-0 w-full" />

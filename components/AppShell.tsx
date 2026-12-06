@@ -9,6 +9,7 @@ import { CartProvider } from "@/context/CartContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import IntroPage from "@/components/IntroPage";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -35,6 +36,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {!hideChrome && <Header minimal={pathname === "/checkout"} />}
         <main className="min-w-0 flex-grow">{children}</main>
         {!hideChrome && <Footer />}
+        <ThemeSwitcher />
       </CartProvider>
     </AuthProvider>
   );

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Product from "@/lib/models/product.Model.js";
 // Registers the schema used by .populate("category").
 import "@/lib/models/CategoryModel.js";
+import Look from "@/lib/models/LookModel.js";
 import dbConnect from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,17 @@ export async function GET() {
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
+
+    // Lookbook: active looks whose pinned products are still on sale.
+    const looks = (
+      await Look.find({ is_active: { $ne: false } })
+        .sort({ order: 1, createdAt: 1 })
+        .limit(12)
+        .populate({ path: "pieces.product", match: { is_active: { $ne: false } } })
+        .lean()
+    )
+      .map((look: any) => ({ ...look, pieces: (look.pieces ?? []).filter((p: any) => p.product) }))
+      .filter((look: any) => look.pieces.length);
 
     const picked = (section: Section) =>
       products.filter((p) => p.homeSections?.includes(section)).slice(0, LIMITS[section]);
@@ -40,6 +52,7 @@ export async function GET() {
           .sort((a, b) => discount(b) - discount(a))
       ),
       newArrivals: pick("new_arrivals", () => products),
+      looks,
     });
   } catch (error) {
     console.error("[home]", error);

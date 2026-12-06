@@ -69,7 +69,7 @@ export default function ShopSheet({ product, onClose }: { product: Product; onCl
         aria-label="Close"
         tabIndex={-1}
         onClick={close}
-        className={`absolute inset-0 bg-ink/40 backdrop-blur-[2px] ${leaving ? "rail-detail-out" : "rail-detail-in"}`}
+        className={`absolute inset-0 bg-scrim/40 backdrop-blur-[2px] ${leaving ? "rail-detail-out" : "rail-detail-in"}`}
       />
       <div
         className={`absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-[28px] bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-20px_60px_-20px_rgba(18,36,26,0.35)] sm:bottom-6 sm:rounded-[28px] ${

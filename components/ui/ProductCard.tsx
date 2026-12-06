@@ -50,7 +50,7 @@ export default function ProductCard({
           </span>
         )}
         {soldOut && (
-          <span className="absolute left-3 top-3 bg-ink/75 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
+          <span className="absolute left-3 top-3 bg-scrim/75 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
             Sold out
           </span>
         )}

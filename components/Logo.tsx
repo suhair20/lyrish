@@ -44,14 +44,15 @@ export default function Logo({
     <LyrishIcon className="h-9 w-9" />
   ) : (
     <span className="flex flex-col items-center leading-none">
-      <Image
-        src={light ? LOGO.cream : LOGO.green}
-        alt="Lyrish"
-        width={LOGO.width}
-        height={LOGO.height}
-        priority
-        className={imgClassName}
-      />
+      {light ? (
+        <Image src={LOGO.cream} alt="Lyrish" width={LOGO.width} height={LOGO.height} priority className={imgClassName} />
+      ) : (
+        <>
+          {/* Green on light themes, cream on the dark theme (switched in globals.css). */}
+          <Image src={LOGO.green} alt="Lyrish" width={LOGO.width} height={LOGO.height} priority className={`logo-on-light ${imgClassName}`} />
+          <Image src={LOGO.cream} alt="" aria-hidden width={LOGO.width} height={LOGO.height} className={`logo-on-dark ${imgClassName}`} />
+        </>
+      )}
       {showTagline && (
         <span
           className={`mt-2 text-[10px] font-medium uppercase tracking-[0.3em] ${
