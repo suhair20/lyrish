@@ -41,6 +41,14 @@ export type RailScene = {
   setTarget: (position: number, dragging: boolean) => void;
   /** Piece focused from outside the canvas (keyboard), or null. */
   setFocus: (index: number | null) => void;
+  /** Hang a different photo of one piece (undefined puts its first photo back). */
+  setImage: (index: number, image: string | undefined) => void;
+  /** Bring one piece off the line into the spotlight (null puts it back). */
+  setSelected: (index: number | null) => void;
+  /** On-screen box of a piece, in client pixels. */
+  screenRect: (index: number) => DOMRect | null;
+  /** Height of a sheet covering the bottom of the window (phones), so the spotlit piece fits above it. */
+  setSheet: (px: number) => void;
   enter: () => void;
   pick: (clientX: number, clientY: number) => number | null;
   setRunning: (running: boolean) => void;
@@ -58,7 +66,8 @@ const GARMENT_TOP = -0.115; // below the rope, where the shoulders sit on the ha
 const SHELL_DEPTH = 0.075;
 const SHELL_RAMP = 0.16;
 const FOV = 22;
-const MAX_TEX_H = 768;
+const SEL_Z = 0.55; // how far the selected piece comes towards the camera
+const MAX_TEX_H = 1600; // the spotlit piece fills most of the stage, so keep it sharp
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -202,7 +211,7 @@ function keyBackground(px: Uint8ClampedArray, w: number, h: number): boolean {
 function prepare(img: HTMLImageElement): Prepared {
   const nw = img.naturalWidth || 400;
   const nh = img.naturalHeight || 1060;
-  const s = Math.min(1, MAX_TEX_H / nh, 1024 / nw);
+  const s = Math.min(1, MAX_TEX_H / nh, 1200 / nw);
   const w = Math.max(2, Math.round(nw * s));
   const h = Math.max(2, Math.round(nh * s));
 
@@ -381,12 +390,14 @@ type Garment = {
   phase: number;
   jitter: number;
   x: number;
+  sel: { x: number; v: number };
+  away: { x: number; v: number };
 };
 
 export function createRailScene(opts: RailSceneOptions): RailScene {
   const { canvas, reducedMotion } = opts;
   const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const maxDpr = coarse ? 1.5 : 1.75;
+  const maxDpr = 2; // sharp photos on phones too; lowered automatically if frames drop
   let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
   const renderer = new THREE.WebGLRenderer({
@@ -566,6 +577,21 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
   let enteredAt = 0;
   let ready = false;
   let externalFocus: number | null = null;
+  let selected: number | null = null;
+  let lastSelected = 0;
+  let narrow = false;
+  let sheetPx = 0;
+  const tmpV = new THREE.Vector3();
+
+  /** World height, on the spotlight plane, of the lowest canvas row the visitor can see. */
+  function visibleBottomY() {
+    const rect = canvas.getBoundingClientRect();
+    const limit = innerHeight - (narrow ? sheetPx : 0) - 14;
+    const row = clamp(limit - rect.top, 60, rect.height - 10);
+    tmpV.set(0, 1 - (2 * row) / rect.height, 0.5).unproject(camera).sub(camera.position).normalize();
+    const t = (SEL_Z - camera.position.z) / tmpV.z;
+    return camera.position.y + tmpV.y * t;
+  }
   let hovered: number | null = null;
   let pointerNdc: { x: number; y: number } | null = null;
   let pointerDirty = false;
@@ -585,6 +611,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     visHalfW = (contentH / 2) * aspect * 1.02;
     sag = Math.min(0.06 * visHalfW * 2, 0.34);
     ropeHalf = visHalfW + 1.4;
+    narrow = width < 768;
     camBase.set(0, cy + 0.32, dist);
     lookAt.set(0, cy, 0);
     camera.aspect = aspect;
@@ -618,6 +645,52 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     for (const d of g.disposables) d.dispose();
   }
 
+  function clothTextures(prep: Prepared) {
+    const tex = new THREE.CanvasTexture(prep.canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    const backTex = tex.clone();
+    backTex.repeat.x = -1;
+    backTex.offset.x = 1;
+    return { tex, backTex };
+  }
+
+  let sceneItems: SceneItem[] = [];
+  const imageTokens = new Map<number, number>();
+
+  /** Swap one piece's photo in place: it keeps its spot, swing and spotlight. */
+  async function setImage(index: number, image: string | undefined) {
+    const src = image ?? sceneItems[index]?.image;
+    if (!src) return;
+    const token = (imageTokens.get(index) ?? 0) + 1;
+    imageTokens.set(index, token);
+    const build = buildToken;
+    const img = await loadImage(src).catch(() => null);
+    if (!img || imageTokens.get(index) !== token || build !== buildToken) return;
+    let prep: Prepared;
+    try {
+      prep = prepare(img);
+    } catch {
+      return;
+    }
+    const g = garments.find((q) => q.index === index);
+    if (!g) return;
+    const { tex, backTex } = clothTextures(prep);
+    const geo = shellGeometry(prep);
+    const old = [g.front.geometry, (g.front.material as THREE.MeshStandardMaterial).map, (g.back.material as THREE.MeshStandardMaterial).map];
+    g.front.geometry = geo;
+    g.back.geometry = geo;
+    (g.front.material as THREE.MeshStandardMaterial).map = tex;
+    (g.back.material as THREE.MeshStandardMaterial).map = backTex;
+    g.height = prep.aspect;
+    g.prep = prep;
+    g.disposables = g.disposables.filter((d) => !old.includes(d as never)).concat(geo, tex, backTex);
+    for (const d of old) d?.dispose();
+    renderer.initTexture(tex);
+  }
+
   async function buildGarment(item: SceneItem, index: number): Promise<Garment | null> {
     let img: HTMLImageElement | null = null;
     if (item.image) img = await loadImage(item.image).catch(() => null);
@@ -635,12 +708,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       prep = prepare(art);
     }
 
-    const tex = new THREE.CanvasTexture(prep.canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const backTex = tex.clone();
-    backTex.repeat.x = -1;
-    backTex.offset.x = 1;
+    const { tex, backTex } = clothTextures(prep);
 
     const phase = (index * 1.618) % (Math.PI * 2);
     const geo = shellGeometry(prep);
@@ -698,11 +766,15 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       phase,
       jitter: Math.sin(index * 12.9898) * 0.5,
       x: 0,
+      sel: { x: 0, v: 0 },
+      away: { x: 0, v: 0 },
     };
   }
 
   async function setItems(items: SceneItem[]) {
     const token = ++buildToken;
+    sceneItems = items;
+    imageTokens.clear();
     const built = await Promise.all(items.map((it, i) => buildGarment(it, i).catch(() => null)));
     if (token !== buildToken) {
       built.forEach((g) => g && disposeGarment(g));
@@ -799,23 +871,31 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       rail.x = railTarget;
       railInit = true;
     }
-    spring(rail, railTarget, dragging ? 38 : reducedMotion ? 30 : 8.5, dt);
+    spring(rail, railTarget, dragging ? 38 : reducedMotion ? 11 : 8.5, dt);
     const railAcc = (rail.v - prevRailV) / Math.max(dt, 1e-4);
     prevRailV = rail.v;
 
-    if (pointerDirty && !dragging) {
+    if (selected !== null) {
+      if (hovered !== null) setHovered(null);
+      pointerDirty = false;
+    } else if (pointerDirty && !dragging) {
       pointerDirty = false;
       setHovered(pointerNdc ? hitTest(pointerNdc.x, pointerNdc.y) : null);
     } else if (dragging && hovered !== null) setHovered(null);
 
-    const focus = hovered ?? externalFocus;
+    const focus = selected ?? hovered ?? externalFocus;
+    const anySel = garments.some((g) => g.sel.x > 0.001);
+    const selBottom = anySel ? visibleBottomY() : 0;
     const sinceEnter = now - enteredAt;
 
     for (const g of garments) {
       const d = g.index - rail.x;
       const near = Math.max(0, 1 - Math.abs(d) * 1.15);
-      const faceTarget = Math.max(dragging ? near : near * near, focus === g.index ? 1 : 0);
-      spring(g.face, faceTarget, reducedMotion ? 40 : 9, dt);
+      const faceTarget =
+        selected !== null
+          ? selected === g.index ? 1 : 0
+          : Math.max(dragging ? near : near * near, focus === g.index ? 1 : 0);
+      spring(g.face, faceTarget, reducedMotion ? 11 : 9, dt);
     }
 
     for (const g of garments) {
@@ -825,6 +905,15 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
         if (o === g || o.face.x < 0.01) continue;
         x += o.face.x * SPREAD * clamp(g.index - o.index, -1, 1);
       }
+      // Selection: the others slide off along the rope, the chosen one takes the spotlight.
+      const ref = selected ?? lastSelected;
+      const gap = Math.abs(g.index - ref);
+      spring(g.away, selected !== null && g.index !== selected ? 1 : 0, reducedMotion ? 9 : 7.5 - Math.min(3, gap * 0.6), dt);
+      spring(g.sel, selected === g.index ? 1 : 0, reducedMotion ? 8 : 6.5, dt);
+      x += Math.sign(g.index - ref || 1) * g.away.x * (visHalfW * 1.6 + gap * STEP);
+      const selX = narrow ? 0 : -visHalfW * 0.36;
+      const sel = clamp(g.sel.x, 0, 1.05);
+      x = lerp(x, selX, sel);
       g.x = x;
       const visible = entered && Math.abs(x) < visHalfW + 1.1;
       g.root.visible = visible;
@@ -832,7 +921,8 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
 
       const f = clamp(g.face.x, 0, 1.2);
       const side = -clamp(d * 2.5, -1, 1) * (SIDE_YAW + g.jitter * 0.18);
-      g.yaw.rotation.y = side * (1 - Math.min(1, f));
+      const sway = reducedMotion ? 0 : Math.sin(now * 0.55 + g.phase) * 0.2;
+      g.yaw.rotation.y = lerp(side * (1 - Math.min(1, f)), sway, Math.min(1, sel));
 
       // Pendulum: the rail's acceleration pushes the hem the other way.
       const L = 0.5 + g.height * 0.5;
@@ -849,8 +939,16 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       spring(g.drop, sinceEnter > delay || reducedMotion ? 0 : 2.2, 7.5, dt);
 
       const sc = 1 + (FACE_SCALE - 1) * f;
-      g.root.scale.setScalar(sc);
-      g.root.position.set(x, ropeY(x) + g.drop.x, FACE_FORWARD * Math.min(1, f));
+      let big = sc;
+      if (sel > 0.001) {
+        // As large as the stage allows (top part only on phones, where the panel is a sheet).
+        // Fill what can actually be seen: down to the window edge or the top of a sheet.
+        const room = (ropeY(selX) - selBottom) * 0.96;
+        const maxW = narrow ? visHalfW * 1.5 : visHalfW * 0.85;
+        big = clamp(Math.min(room / (-GARMENT_TOP + g.height), maxW), 0.6, 2.8);
+      }
+      g.root.scale.setScalar(lerp(sc, big, sel));
+      g.root.position.set(x, ropeY(x) + g.drop.x, lerp(FACE_FORWARD * Math.min(1, f), SEL_Z, sel));
 
       const dark = focus === g.index || (focus === null && Math.abs(d) < 0.5);
       if (dark !== g.tagIsDark) {
@@ -888,9 +986,38 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       void setItems(items);
     },
     setSize,
+    setImage: (index, image) => {
+      void setImage(index, image);
+    },
     setTarget: (position, isDragging) => {
       railTarget = position;
       dragging = isDragging;
+    },
+    setSelected: (index) => {
+      if (index !== null) lastSelected = index;
+      selected = index;
+    },
+    screenRect: (index) => {
+      const g = garments.find((q) => q.index === index);
+      if (!g || !g.root.visible) return null;
+      const box = new THREE.Box3().setFromObject(g.front);
+      const rect = canvas.getBoundingClientRect();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        const v = new THREE.Vector3(
+          k & 1 ? box.max.x : box.min.x,
+          k & 2 ? box.max.y : box.min.y,
+          k & 4 ? box.max.z : box.min.z
+        ).project(camera);
+        const px = rect.left + ((v.x + 1) / 2) * rect.width;
+        const py = rect.top + ((1 - v.y) / 2) * rect.height;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+        y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      }
+      return new DOMRect(x0, y0, x1 - x0, y1 - y0);
+    },
+    setSheet: (px) => {
+      sheetPx = px;
     },
     setFocus: (index) => {
       externalFocus = index;
@@ -902,7 +1029,8 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     },
     pick: (clientX, clientY) => {
       const p = toNdc(clientX, clientY);
-      return hitTest(p.x, p.y);
+      const hit = hitTest(p.x, p.y);
+      return selected !== null && hit !== selected ? null : hit;
     },
     setRunning: (next) => {
       wantRunning = next;

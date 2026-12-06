@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import CardImages from "@/components/ui/CardImages";
 import { Star, ShoppingBag } from "lucide-react";
 import type { Product } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export default function ProductCard({
   adding?: boolean;
   onAdd?: (product: Product) => void;
 }) {
-  const image = product.images?.[0]?.url;
+  const images = (product.images ?? []).map((img) => img.url);
   const soldOut = product.stock === 0;
   const lowStock = !soldOut && product.stock > 0 && product.stock <= 5;
   const discount = discountPercent(product);
@@ -30,19 +30,11 @@ export default function ProductCard({
         href={`/product/${product._id}`}
         className="relative block aspect-[3/4] overflow-hidden bg-petal-deep"
       >
-        {image ? (
-          <Image
-            src={image}
-            alt={product.name}
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
-            className="object-cover transition-transform duration-700 ease-liquid group-hover:scale-[1.04]"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-neutral-400">
-            No image
-          </div>
-        )}
+        <CardImages
+          images={images}
+          alt={product.name}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+        />
 
         {discount > 0 && !soldOut && (
           <span className="absolute left-3 top-3 bg-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white">

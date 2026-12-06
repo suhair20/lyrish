@@ -5,12 +5,11 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { ArrowRight, ShieldCheck, ShoppingBag, PackageSearch, Heart } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import type { Product, Category, Look } from "@/lib/types";
+import type { Product, Look } from "@/lib/types";
 import { useCart } from "@/context/CartContext";
 import ProductCard from "@/components/ui/ProductCard";
-import CategoryBrowser from "@/components/home/CategoryBrowser";
 import CollectionCarousel from "@/components/home/CollectionCarousel";
-import SpotlightBento from "@/components/home/SpotlightBento";
+import ShopByPrice from "@/components/home/ShopByPrice";
 import HangingCollection from "@/components/home/HangingCollection";
 import Lookbook from "@/components/home/Lookbook";
 
@@ -94,20 +93,13 @@ function ProductGridSkeleton({ count = 4 }: { count?: number }) {
 
 export default function HomeView() {
   const [home, setHome] = useState<HomeSections>(EMPTY_HOME);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState<string | null>(null);
   const { addToCart } = useCart();
 
   useEffect(() => {
-    Promise.all([
-      apiFetch<HomeSections>("/api/user/home"),
-      apiFetch<Category[]>("/api/user/categories"),
-    ])
-      .then(([homeData, categoriesData]) => {
-        setHome({ ...EMPTY_HOME, ...homeData });
-        setCategories(Array.isArray(categoriesData) ? categoriesData : []);
-      })
+    apiFetch<HomeSections>("/api/user/home")
+      .then((homeData) => setHome({ ...EMPTY_HOME, ...homeData }))
       .catch((err) => console.error("Failed to fetch data:", err))
       .finally(() => setLoading(false));
   }, []);
@@ -125,6 +117,7 @@ export default function HomeView() {
   };
 
   const { collection, spotlight, deals, newArrivals } = home;
+  const priceProducts = [...collection, ...spotlight, ...deals, ...newArrivals];
 
   return (
     <div>
@@ -135,9 +128,7 @@ export default function HomeView() {
       <div className="mx-auto max-w-7xl space-y-16 px-5 pb-16 pt-12 sm:space-y-24 sm:px-8 sm:pt-20">
         <CollectionCarousel products={collection} />
 
-        <CategoryBrowser categories={categories} />
-
-        <SpotlightBento products={spotlight} addingId={addingId} onAdd={handleAddToCart} />
+        <ShopByPrice products={priceProducts} addingId={addingId} onAdd={handleAddToCart} />
 
         {deals.length > 0 && (
           <section id="deals" className="scroll-mt-40">

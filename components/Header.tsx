@@ -233,6 +233,7 @@ export default function Header({ minimal = false }: { minimal?: boolean }) {
 
           <Link
             href="/cart"
+            data-cart-target
             aria-label={`Bag, ${count} items`}
             className="ml-1 inline-flex h-9 items-center gap-2 rounded-full bg-blue-600 px-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-white shadow-glow-gold transition-colors hover:bg-blue-700"
           >

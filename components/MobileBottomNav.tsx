@@ -73,7 +73,7 @@ export default function MobileBottomNav() {
 
           {items.slice(1).map(({ href, label, icon: Icon, active, badge }) => (
             <Link key={label} href={href} className={itemClass(active)}>
-              <span className="relative">
+              <span className="relative" data-cart-target={href === "/cart" ? "" : undefined}>
                 <Icon className="h-6 w-6" />
                 {badge ? (
                   <span className="absolute -right-2.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">

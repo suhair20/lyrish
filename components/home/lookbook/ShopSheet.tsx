@@ -24,7 +24,9 @@ export default function ShopSheet({ product, onClose }: { product: Product; onCl
   const colors = product.colors ?? [];
   const sizes = product.sizes?.length ? product.sizes : DEFAULT_SIZES;
   const soldOut = product.stock === 0;
-  const image = product.images?.[0]?.url;
+  const photos = (product.images ?? []).map((img) => img.url).filter(Boolean).slice(0, 4);
+  const [photo, setPhoto] = useState(0);
+  const image = photos[photo] ?? photos[0];
 
   const close = useCallback(() => {
     setLeaving(true);
@@ -107,6 +109,26 @@ export default function ShopSheet({ product, onClose }: { product: Product; onCl
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {photos.length > 1 && (
+          <div className="mt-4 grid grid-cols-4 gap-2" role="tablist" aria-label={`${product.name} photos`}>
+            {photos.map((src, i) => (
+              <button
+                key={`${src}-${i}`}
+                type="button"
+                role="tab"
+                aria-selected={photo === i}
+                aria-label={`Photo ${i + 1} of ${photos.length}`}
+                onClick={() => setPhoto(i)}
+                className={`relative aspect-[3/4] overflow-hidden rounded-xl bg-petal transition-all duration-300 ${
+                  photo === i ? "ring-2 ring-ink ring-offset-2" : "opacity-70 hover:opacity-100"
+                }`}
+              >
+                <Image src={src} alt="" fill sizes="96px" className="object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="mt-4 border-t border-neutral-100 pt-4">
           {colors.length > 0 && (

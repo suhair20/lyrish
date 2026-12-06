@@ -15,6 +15,7 @@ import RailGarment, {
   type RailItem,
 } from "@/components/home/hanging/RailGarment";
 import GarmentDetail from "@/components/home/hanging/GarmentDetail";
+import RailSelection from "@/components/home/hanging/RailSelection";
 import Rope, { ropeSag, ropeY } from "@/components/home/hanging/Rope";
 import KurtiIllustration from "@/components/home/hanging/KurtiIllustration";
 import type { RailScene, SceneItem } from "@/components/home/hanging/railScene";
@@ -56,7 +57,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const sceneImageUrl = (src: string) =>
   src.startsWith("/") && !src.startsWith("//")
     ? src
-    : `/_next/image?url=${encodeURIComponent(src)}&w=640&q=80`;
+    : `/_next/image?url=${encodeURIComponent(src)}&w=1200&q=85`;
 
 function hasWebGL() {
   try {
@@ -178,6 +179,12 @@ export default function HangingCollection({
   const [sceneStep, setSceneStep] = useState(0);
   const [fallbackDue, setFallbackDue] = useState(false);
   const [sceneMounted, setSceneMounted] = useState(false);
+  /** Piece taken off the 3D rail into the spotlight, with its product panel. */
+  const [selected, setSelected] = useState<number | null>(null);
+  // Which of the selected piece's photos hangs on the rail (0 = its first photo).
+  const [railPhoto, setRailPhoto] = useState<{ index: number; photo: number } | null>(null);
+  const shownPhoto = selected !== null && railPhoto?.index === selected ? railPhoto.photo : 0;
+  const swapped = useRef<Set<number>>(new Set());
 
   const m = metricsFor(width, height, hero);
   const use3d = sceneReady && !sceneFailed;
@@ -305,6 +312,7 @@ export default function HangingCollection({
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (selected !== null) return;
     suppressClick.current = false;
     pointer.current = {
       startX: e.clientX,
@@ -333,7 +341,7 @@ export default function HangingCollection({
   const wheel = useRef({ acc: 0, lock: 0 });
   const onWheel = (e: React.WheelEvent) => {
     const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
-    if (!dx) return;
+    if (!dx || selected !== null) return;
     const now = performance.now();
     wheel.current.acc += dx;
     if (now > wheel.current.lock && Math.abs(wheel.current.acc) > 40) {
@@ -343,6 +351,7 @@ export default function HangingCollection({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (selected !== null) return; // the panel handles keys while open
     if (e.key === "ArrowLeft") {
       e.preventDefault();
       goTo(active - 1);
@@ -358,16 +367,45 @@ export default function HangingCollection({
       suppressClick.current = false;
       return;
     }
-    const index = sceneRef.current?.pick(e.clientX, e.clientY);
-    if (index !== null && index !== undefined) onGarmentClick(index);
+    const index = sceneRef.current?.pick(e.clientX, e.clientY) ?? null;
+    if (selected !== null) {
+      // Clicking beside the spotlit piece puts it back.
+      if (index === null) setSelected(null);
+      return;
+    }
+    if (index !== null) onGarmentClick(index);
   };
+
+  const selectPiece = useCallback(
+    (index: number) => {
+      const next = clamp(index, 0, count - 1);
+      setActive(next);
+      setSelected(next);
+    },
+    [count]
+  );
+  const closeSelection = useCallback(() => setSelected(null), []);
+  const onSheetResize = useCallback((px: number) => sceneRef.current?.setSheet(px), []);
+
+  // On phones the panel is a bottom sheet: bring the rail up under the header first.
+  const wasSelected = useRef(false);
+  useEffect(() => {
+    const opening = selected !== null && !wasSelected.current;
+    wasSelected.current = selected !== null;
+    if (!opening || window.innerWidth >= 768) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const headerH = document.querySelector("header")?.getBoundingClientRect().height ?? 64;
+    window.scrollBy({ top: stage.getBoundingClientRect().top - headerH - 8, behavior: "smooth" });
+  }, [selected]);
 
   const onGarmentClick = (index: number) => {
     if (suppressClick.current) {
       suppressClick.current = false;
       return;
     }
-    if (index === active) setDetail(index);
+    if (use3d) selectPiece(index);
+    else if (index === active) setDetail(index);
     else goTo(index);
   };
 
@@ -442,6 +480,33 @@ export default function HangingCollection({
   useEffect(() => {
     sceneRef.current?.setTarget(virtual, dragging);
   }, [virtual, dragging, sceneMounted]);
+
+  useEffect(() => {
+    sceneRef.current?.setSelected(use3d ? selected : null);
+  }, [selected, use3d, sceneMounted]);
+
+  // Tapping one of the photos in the panel hangs that photo; leaving puts the first one back.
+  useEffect(() => {
+    swapped.current.clear();
+  }, [items]);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    for (const i of Array.from(swapped.current)) {
+      if (i === selected && shownPhoto > 0) continue;
+      scene.setImage(i, undefined);
+      swapped.current.delete(i);
+    }
+    const src = selected !== null ? items[selected]?.images[shownPhoto] : undefined;
+    if (selected !== null && shownPhoto > 0 && src) {
+      scene.setImage(selected, sceneImageUrl(src));
+      swapped.current.add(selected);
+    }
+  }, [selected, shownPhoto, items, sceneMounted]);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [items]);
 
   useEffect(() => {
     if (entered) sceneRef.current?.enter();
@@ -526,7 +591,7 @@ export default function HangingCollection({
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => (i === active ? setDetail(i) : goTo(i))}
+                  onClick={() => selectPiece(i)}
                   onFocus={() => {
                     setHovered(i);
                     sceneRef.current?.setFocus(i);
@@ -543,6 +608,26 @@ export default function HangingCollection({
               </li>
             ))}
           </ul>
+        )}
+
+        {use3d && selected !== null && items[selected] && (
+          <RailSelection
+            item={items[selected]}
+            index={selected}
+            count={count}
+            onClose={closeSelection}
+            onNavigate={selectPiece}
+            onSheetResize={onSheetResize}
+            photo={shownPhoto}
+            onPhoto={(photo) => setRailPhoto({ index: selected, photo })}
+            bagFrom={() => {
+              const img = items[selected]?.images[shownPhoto] ?? items[selected]?.images[0];
+              return {
+                image: img ? sceneImageUrl(img) : undefined,
+                from: sceneRef.current?.screenRect(selected) ?? undefined,
+              };
+            }}
+          />
         )}
 
         {showDom && <Rope width={width} top={m.railTop} sag={m.sag} />}
@@ -649,7 +734,12 @@ export default function HangingCollection({
       </div>
 
       {/* Info bar */}
-      <div className={`relative mx-auto grid max-w-[1440px] grid-cols-1 items-end gap-5 px-5 sm:grid-cols-[1fr_auto_1fr] sm:px-8 lg:px-12 ${hero ? "pb-6 sm:pb-8" : "pb-10 sm:pb-12"}`}>
+      <div
+        className={`relative mx-auto grid max-w-[1440px] grid-cols-1 items-end gap-5 px-5 transition-opacity duration-500 sm:grid-cols-[1fr_auto_1fr] sm:px-8 lg:px-12 ${hero ? "pb-6 sm:pb-8" : "pb-10 sm:pb-12"} ${
+          selected !== null ? "pointer-events-none opacity-0" : ""
+        }`}
+        aria-hidden={selected !== null || undefined}
+      >
         <div className="min-h-[64px]" aria-live="polite">
           {focusItem && (
             <div key={focusItem.id} className="rail-detail-copy">
@@ -663,7 +753,7 @@ export default function HangingCollection({
                 )}
                 <button
                   type="button"
-                  onClick={() => setDetail(focusIndex)}
+                  onClick={() => (use3d ? selectPiece(focusIndex) : setDetail(focusIndex))}
                   className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold underline-offset-4 hover:underline"
                 >
                   View details

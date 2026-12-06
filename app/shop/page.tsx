@@ -72,6 +72,12 @@ function AllProductsView() {
   const [addingId, setAddingId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("latest");
   const [priceBand, setPriceBand] = useState<PriceBandId>("all");
+  // Links like /shop?price=1k-2k (from the home page) open with that range chosen.
+  const priceParam = searchParams.get("price");
+  useEffect(() => {
+    const match = PRICE_BANDS.find((b) => b.id === priceParam);
+    if (match) setPriceBand(match.id);
+  }, [priceParam]);
   const { addToCart } = useCart();
 
   useEffect(() => {

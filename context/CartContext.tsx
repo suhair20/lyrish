@@ -11,6 +11,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import type { Cart, CartProduct, Product } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
+import { playAddToBag, type AddToBagOptions } from "@/lib/addToBag";
 
 const GUEST_CART_KEY = "lyrish_guest_cart";
 
@@ -27,7 +28,7 @@ type CartContextValue = {
   loading: boolean;
   count: number;
   refreshCart: () => Promise<void>;
-  addToCart: (productId: string, quantity?: number) => Promise<void>;
+  addToCart: (productId: string, quantity?: number, anim?: AddToBagOptions | false) => Promise<void>;
   updateQty: (productId: string, quantity: number) => Promise<void>;
   removeFromCart: (productId: string) => Promise<void>;
 };
@@ -78,13 +79,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [authLoading, refreshCart]);
 
   const addToCart = useCallback(
-    async (productId: string, quantity = 1) => {
+    async (productId: string, quantity = 1, anim?: AddToBagOptions | false) => {
       if (isAuthenticated) {
         await apiFetch("/api/user/cart/add", {
           method: "POST",
           body: JSON.stringify({ productId, quantity }),
         });
         await refreshCart();
+        if (anim !== false) playAddToBag(anim);
         return;
       }
 
@@ -109,6 +111,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       writeGuestCart(products);
       setCart({ products });
+      if (anim !== false) playAddToBag(anim);
     },
     [isAuthenticated, refreshCart]
   );

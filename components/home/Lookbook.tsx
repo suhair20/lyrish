@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import type { Look, Product } from "@/lib/types";
 import { useSwipeRail } from "@/components/home/lookbook/useSwipeRail";
 import ShopSheet from "@/components/home/lookbook/ShopSheet";
+import LookBoard from "@/components/home/lookbook/LookBoard";
 
 type Props = {
   /** Styled looks from the database. When there are none, products are shown as single-piece looks. */
@@ -61,6 +62,7 @@ export default function Lookbook({ looks: given, products = [], eyebrow = "Lookb
   const count = looks.length;
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const figRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [width, setWidth] = useState(1200);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -194,7 +196,11 @@ export default function Lookbook({ looks: given, products = [], eyebrow = "Lookb
         className={`relative mt-2 select-none outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/30 ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
-        style={{ height: m.stageH }}
+        style={{
+          // Phones make room under the model for the strip of pieces.
+          height: m.stageH + (focused && m.mobile ? 210 : 0),
+          transition: `height 700ms ${EASE}`,
+        }}
       >
         {/* Look label + close, while a look is in focus */}
         <div
@@ -231,14 +237,16 @@ export default function Lookbook({ looks: given, products = [], eyebrow = "Lookb
           let blur = Math.min(dist, 2.2) * (m.mobile ? 2.2 : 2.6);
           if (focused) {
             x = d * m.step * 2.8;
-            z = isActive ? (m.mobile ? 110 : 140) : -CAMERA.depthStep;
+            z = isActive ? (m.mobile ? -300 : 140) : -CAMERA.depthStep;
             opacity = isActive ? 1 : 0;
             blur = isActive ? 0 : 6;
           } else if (hover === i && dist < 0.5) {
             z += 30;
           }
           const { s, rise } = project(z, m.figH);
-          const lift = focused && isActive ? (m.mobile ? 26 : 34) : 0;
+          // In focus on wider screens the model steps left to make room for her pieces.
+          if (focused && isActive && !m.mobile) x = (-width * 0.25) / s;
+          const lift = focused && isActive ? (m.mobile ? 250 : 34) : 0;
 
           return (
             <div
@@ -267,6 +275,9 @@ export default function Lookbook({ looks: given, products = [], eyebrow = "Lookb
               />
 
               <button
+                ref={(n) => {
+                  figRefs.current[i] = n;
+                }}
                 type="button"
                 onClick={() => onLookClick(i)}
                 onPointerEnter={() => setHover(i)}
@@ -324,15 +335,26 @@ export default function Lookbook({ looks: given, products = [], eyebrow = "Lookb
           );
         })}
 
+        {focused && (
+          <LookBoard
+            key={current._id}
+            look={current}
+            suggestions={products}
+            mobile={m.mobile}
+            origin={() => figRefs.current[active]?.getBoundingClientRect() ?? null}
+            onShop={setShopping}
+          />
+        )}
+
         {/* Caption + progress, under the floor line */}
         <div className="absolute inset-x-0 bottom-3 z-[70] flex flex-col items-center gap-2">
           <p
             className={`text-[10px] font-semibold uppercase tracking-[0.2em] text-titanium-muted transition-opacity duration-500 ${
-              focused ? "opacity-100" : "opacity-0"
+              focused && !m.mobile ? "opacity-100" : "opacity-0"
             }`}
             aria-hidden={!focused}
           >
-            Tap a dot to shop the piece
+            Tap a piece to shop it · + adds it to your bag
           </p>
           <div className="h-[2px] w-24 overflow-hidden rounded-full bg-ink/10">
             <div

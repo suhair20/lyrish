@@ -1462,3 +1462,64 @@ html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"
     animation: none !important;
   }
 }
+
+/* ── 3D rail: selected piece panel ───────────────────────────────── */
+.rail-panel {
+  animation: rail-panel-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rail-panel-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes rail-panel-side {
+  from { opacity: 0; transform: translate(32px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+@media (min-width: 768px) {
+  .rail-panel {
+    transform: translateY(-50%);
+    animation-name: rail-panel-side;
+    animation-delay: 200ms;
+  }
+}
+.rail-panel-copy > * {
+  animation: rail-panel-copy 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rail-panel-copy > :nth-child(2) { animation-delay: 60ms; }
+.rail-panel-copy > :nth-child(3) { animation-delay: 110ms; }
+.rail-panel-copy > :nth-child(4) { animation-delay: 160ms; }
+.rail-panel-copy > :nth-child(5) { animation-delay: 210ms; }
+.rail-panel-copy > :nth-child(n + 6) { animation-delay: 260ms; }
+@keyframes rail-panel-copy {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No sliding, just a soft fade. */
+  .rail-panel,
+  .rail-panel-copy > * {
+    animation-name: rail-panel-fade !important;
+    animation-duration: 260ms !important;
+  }
+}
+@keyframes rail-panel-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Home: shop by price ─────────────────────────────────────────── */
+.group:hover .price-fan,
+.price-fan.is-open {
+  --fan-x: 36px;
+  --fan-r: 11deg;
+}
+.price-swap > * {
+  animation: price-swap 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes price-swap {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .price-swap > * { animation-name: rail-panel-fade; animation-duration: 260ms; }
+}

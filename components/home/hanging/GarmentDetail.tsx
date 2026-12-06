@@ -5,16 +5,16 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ArrowLeft, ArrowRight, ArrowUpRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import type { ProductColor } from "@/lib/types";
 import KurtiIllustration from "./KurtiIllustration";
 import { Hanger, formatPrice, type RailItem } from "./RailGarment";
 import { KURTI_PALETTES, type KurtiVariant } from "./kurtiData";
 
-const DEFAULT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
+export const DEFAULT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
 
-const ILLUSTRATION_COLORS: (ProductColor & { variant: KurtiVariant })[] = (
+export const ILLUSTRATION_COLORS: (ProductColor & { variant: KurtiVariant })[] = (
   Object.keys(KURTI_PALETTES) as KurtiVariant[]
 ).map((variant) => ({
   variant,
@@ -112,7 +112,10 @@ export default function GarmentDetail({
   };
 
   const activeColor = colors[colorIdx];
-  const image = item.images[view] ?? item.images[0];
+  const photos = item.images.slice(0, 4);
+  const image = photos[view] ?? photos[0];
+  const step = (d: number) => photos.length > 1 && setView((v) => (v + d + photos.length) % photos.length);
+  const swipeStart = useRef<number | null>(null);
 
   return createPortal(
     <div
@@ -138,7 +141,18 @@ export default function GarmentDetail({
         <div key={`img-${item.id}-${view}`} className="rail-detail-img relative mx-auto w-full max-w-[460px]">
           <div className="pointer-events-none absolute -top-16 left-1/2 h-16 w-px -translate-x-1/2 bg-gradient-to-b from-transparent to-[#B8955A]/70 md:-top-[40vh] md:h-[40vh]" />
           {image ? (
-            <div className="relative mx-auto h-[52vh] w-full md:h-[78vh]">
+            <div
+              className="relative mx-auto h-[52vh] w-full touch-pan-y md:h-[78vh]"
+              onPointerDown={(e) => {
+                swipeStart.current = e.clientX;
+              }}
+              onPointerUp={(e) => {
+                if (swipeStart.current === null) return;
+                const dx = e.clientX - swipeStart.current;
+                swipeStart.current = null;
+                if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+              }}
+            >
               <Hanger className="absolute left-1/2 top-0 z-10 w-[46%] -translate-x-1/2" />
               <div className="absolute inset-x-0 bottom-0 top-[5%]">
                 <Image
@@ -148,8 +162,29 @@ export default function GarmentDetail({
                   priority
                   sizes="(max-width: 768px) 90vw, 460px"
                   className="object-contain object-top"
+                  draggable={false}
                 />
               </div>
+              {photos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => step(-1)}
+                    aria-label="Previous photo"
+                    className="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-ink shadow-md ring-1 ring-black/5 backdrop-blur transition hover:bg-white"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => step(1)}
+                    aria-label="Next photo"
+                    className="absolute right-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-ink shadow-md ring-1 ring-black/5 backdrop-blur transition hover:bg-white"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="mx-auto w-[58%] max-w-[300px] md:w-[70%]">
@@ -183,20 +218,21 @@ export default function GarmentDetail({
             <p className="mt-2 text-sm text-titanium-muted">From the new collection</p>
           )}
 
-          {item.images.length > 1 && (
-            <div className="mt-5 flex gap-4 text-xs">
-              {item.images.slice(0, 4).map((_, i) => (
+          {photos.length > 1 && (
+            <div className="mt-5 grid max-w-[300px] grid-cols-4 gap-2" role="tablist" aria-label={`${item.name} photos`}>
+              {photos.map((src, i) => (
                 <button
-                  key={i}
+                  key={`${src}-${i}`}
                   type="button"
+                  role="tab"
+                  aria-selected={view === i}
+                  aria-label={`Photo ${i + 1} of ${photos.length}`}
                   onClick={() => setView(i)}
-                  className={`border-b pb-0.5 transition-colors ${
-                    view === i
-                      ? "border-ink text-ink"
-                      : "border-transparent text-titanium-muted hover:text-ink"
+                  className={`relative aspect-[3/4] overflow-hidden rounded-lg bg-petal transition-all duration-300 ${
+                    view === i ? "ring-2 ring-ink ring-offset-2" : "opacity-60 hover:opacity-100"
                   }`}
                 >
-                  {i === 0 ? "Front" : i === 1 ? "Back" : `View ${i + 1}`}
+                  <Image src={src} alt="" fill sizes="72px" className="object-cover" />
                 </button>
               ))}
             </div>

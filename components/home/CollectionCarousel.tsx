@@ -8,12 +8,17 @@ import type { Product } from "@/lib/types";
 
 export default function CollectionCarousel({ products }: { products: Product[] }) {
   const [index, setIndex] = useState(0);
+  const [photo, setPhoto] = useState(0);
   const total = products.length;
   if (total === 0) return null;
 
-  const go = (next: number) => setIndex(((next % total) + total) % total);
+  const go = (next: number) => {
+    setIndex(((next % total) + total) % total);
+    setPhoto(0);
+  };
   const current = products[index];
-  const image = current.images?.[0]?.url;
+  const photos = (current.images ?? []).map((img) => img.url).filter(Boolean).slice(0, 4);
+  const image = photos[photo] ?? photos[0];
   const arrowClass =
     "flex h-10 w-10 items-center justify-center border border-neutral-300 text-ink transition-colors hover:border-gold hover:text-gold sm:h-11 sm:w-11";
 
@@ -53,12 +58,13 @@ export default function CollectionCarousel({ products }: { products: Product[] }
         >
           {image && (
             <Image
+              key={image}
               src={image}
               alt={current.name}
               fill
               sizes="(max-width: 768px) 100vw, 60vw"
               quality={90}
-              className="object-cover transition-transform duration-700 hover:scale-[1.03]"
+              className="animate-[fadeIn_0.4s_ease-out] object-cover transition-transform duration-700 hover:scale-[1.03]"
             />
           )}
         </Link>
@@ -87,6 +93,26 @@ export default function CollectionCarousel({ products }: { products: Product[] }
               View dress <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
+
+          {photos.length > 1 && (
+            <div className="mt-7 grid max-w-sm grid-cols-4 gap-2.5" role="tablist" aria-label={`${current.name} photos`}>
+              {photos.map((src, i) => (
+                <button
+                  key={`${src}-${i}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={photo === i}
+                  aria-label={`Photo ${i + 1} of ${photos.length}`}
+                  onClick={() => setPhoto(i)}
+                  className={`relative aspect-[3/4] overflow-hidden bg-petal-deep transition-all duration-300 ${
+                    photo === i ? "ring-2 ring-gold ring-offset-2 ring-offset-transparent" : "opacity-60 hover:opacity-100"
+                  }`}
+                >
+                  <Image src={src} alt="" fill sizes="90px" className="object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import ProductGallery from "@/components/product/ProductGallery";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
@@ -26,7 +26,6 @@ import {
 export default function ProductView({ productId }: { productId: string }) {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const { addToCart } = useCart();
@@ -124,53 +123,18 @@ export default function ProductView({ productId }: { productId: string }) {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
           {/* Gallery */}
           <Reveal>
-            <div className="mx-auto w-full max-w-[480px] lg:sticky lg:top-28 lg:mx-0 lg:ml-auto">
-              <div className="group relative aspect-[3/4] overflow-hidden bg-petal-deep">
-                {images[activeImage]?.url ? (
-                  <Image
-                    src={images[activeImage].url}
-                    alt={product.name}
-                    fill
-                    sizes="(max-width: 1024px) 80vw, 480px"
-                    priority
-                    quality={95}
-                    className="object-cover transition-transform duration-700 ease-liquid group-hover:scale-[1.03]"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-[10px] uppercase tracking-luxe text-titanium-muted">
-                    No image available
-                  </div>
-                )}
-                {soldOut && (
-                  <span className="absolute left-5 top-5 bg-scrim/80 px-3 py-1.5 text-[10px] uppercase tracking-luxe text-white backdrop-blur-sm">
-                    Sold out
-                  </span>
-                )}
-              </div>
-
-              {images.length > 1 && (
-                <div className="hide-scrollbar mt-4 flex gap-3 overflow-x-auto pb-1">
-                  {images.map((img, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setActiveImage(idx)}
-                      className={`relative h-20 w-16 flex-shrink-0 overflow-hidden border bg-surface transition-all duration-500 ease-spring ${
-                        activeImage === idx
-                          ? "border-gold shadow-glow-gold"
-                          : "border-slate-200 opacity-60 hover:opacity-100"
-                      }`}
-                    >
-                      <Image
-                        src={img.url}
-                        alt={`${product.name} view ${idx + 1}`}
-                        fill
-                        sizes="80px"
-                        className="object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="mx-auto w-full max-w-[600px] lg:sticky lg:top-28 lg:mx-0 lg:ml-auto">
+              <ProductGallery
+                images={images}
+                name={product.name}
+                badge={
+                  soldOut ? (
+                    <span className="pointer-events-none absolute left-4 top-4 z-10 bg-scrim/80 px-3 py-1.5 text-[10px] uppercase tracking-luxe text-white backdrop-blur-sm">
+                      Sold out
+                    </span>
+                  ) : null
+                }
+              />
             </div>
           </Reveal>
 
