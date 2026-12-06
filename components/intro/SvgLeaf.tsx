@@ -61,7 +61,7 @@ export default function SvgLeaf() {
                   className="il-draw il-vein"
                   pathLength={1}
                   d={d}
-                  style={{ animationDelay: `${1.25 + (i % 4) * 0.09 + (i >= 4 ? 0.25 : 0)}s` }}
+                  style={{ animationDelay: `${0.75 + (i % 4) * 0.055 + (i >= 4 ? 0.15 : 0)}s` }}
                 />
               ))}
             </g>

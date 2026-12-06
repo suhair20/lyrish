@@ -19,6 +19,7 @@ import RailSelection from "@/components/home/hanging/RailSelection";
 import Rope, { ropeSag, ropeY } from "@/components/home/hanging/Rope";
 import KurtiIllustration from "@/components/home/hanging/KurtiIllustration";
 import type { RailScene, SceneItem } from "@/components/home/hanging/railScene";
+import { whenIntroDone } from "@/lib/intro";
 
 export type { HangingPiece };
 export { DEFAULT_HANGING_PIECES };
@@ -437,8 +438,14 @@ export default function HangingCollection({
       return;
     }
     let cancelled = false;
-    const due = window.setTimeout(() => setFallbackDue(true), 1500);
-    import("@/components/home/hanging/railScene")
+    let due = 0;
+    // Build the 3D rail only once the intro is over: it is heavy, and the intro must stay smooth.
+    whenIntroDone()
+      .then(() => {
+        if (cancelled) throw new Error("cancelled");
+        due = window.setTimeout(() => setFallbackDue(true), 1500);
+        return import("@/components/home/hanging/railScene");
+      })
       .then(({ createRailScene }) => {
         if (cancelled) return;
         sceneRef.current = createRailScene({
@@ -450,7 +457,9 @@ export default function HangingCollection({
         });
         setSceneMounted(true);
       })
-      .catch(() => setSceneFailed(true));
+      .catch(() => {
+        if (!cancelled) setSceneFailed(true);
+      });
     return () => {
       cancelled = true;
       window.clearTimeout(due);

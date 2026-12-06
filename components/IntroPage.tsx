@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import SvgLeaf from "@/components/intro/SvgLeaf";
 import type { LeafScene } from "@/components/intro/leafScene";
+import { markIntroDone } from "@/lib/intro";
 
 /** sessionStorage key; the inline script in app/layout.tsx reads the same key. */
 export const INTRO_SEEN_KEY = "lyrish_intro_v3";
@@ -10,17 +11,18 @@ export const INTRO_SEEN_KEY = "lyrish_intro_v3";
 const TIMING = {
   /**
    * Time from the 3D leaf starting until the intro dissolves: the leaf finishes unfolding
-   * at ~2.55s, then floats for a moment before the hand-off.
+   * at ~1.5s (its timeline runs at 1.7x), then a short beat before the hand-off.
+   * Kept short: visitors came for the shop.
    */
-  threeLeaveAfter: 3800,
-  svgLeaveAfter: 3000,
+  threeLeaveAfter: 1900,
+  svgLeaveAfter: 1700,
   /**
    * If three.js and the scene aren't ready by then, use the light SVG leaf instead.
    * Development builds ship three.js unminified and compile it on demand, so allow longer there.
    */
-  loadBudget: process.env.NODE_ENV === "production" ? 2500 : 9000,
+  loadBudget: process.env.NODE_ENV === "production" ? 1200 : 2500,
   /** Length of the dissolve into the homepage; matches .lyrish-intro-leaving in globals.css. */
-  exit: 1100,
+  exit: 650,
 };
 
 type Mode = "pending" | "three" | "svg";
@@ -148,9 +150,16 @@ export default function IntroPage() {
   }, [mode, phase, leave]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && leave();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Any key, scroll or tap skips straight to the shop.
+    const skip = () => leave();
+    window.addEventListener("keydown", skip);
+    window.addEventListener("wheel", skip, { passive: true });
+    window.addEventListener("touchmove", skip, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", skip);
+      window.removeEventListener("wheel", skip);
+      window.removeEventListener("touchmove", skip);
+    };
   }, [leave]);
 
   useEffect(() => {
@@ -162,6 +171,7 @@ export default function IntroPage() {
   // Free the GPU as soon as the intro is gone.
   useEffect(() => {
     if (phase !== "done") return;
+    markIntroDone(); // the page can start its heavy work now
     sceneRef.current?.dispose();
     sceneRef.current = null;
   }, [phase]);
@@ -171,6 +181,7 @@ export default function IntroPage() {
 
   return (
     <div
+      onClick={leave}
       className={`lyrish-intro fixed inset-0 z-[300] flex items-center justify-center overflow-hidden ${
         phase === "leaving" ? "lyrish-intro-leaving" : ""
       } ${live ? "il-live" : ""}`}
