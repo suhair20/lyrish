@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import Jwt from "@/lib/services/jwt.js";
-import Order from "@/lib/models/orderModel.js";
-import Cart from "@/lib/models/cartModel.js";
-import Product from "@/lib/models/product.Model.js";
-import Address from "@/lib/models/Address.js";
+import { PRODUCT_FIELDS } from "@/lib/data/catalog";
+import { getCartLines, saveCartLines } from "@/lib/data/cart";
+import { createAddress, getAddress } from "@/lib/data/customers";
+import { isDocId, newId, newKey, query, sanity } from "@/lib/sanity";
 
 export const MAX_QTY_PER_ITEM = 10;
 
@@ -20,7 +20,7 @@ export function currentUserId(): string | null {
   if (!token) return null;
   try {
     const decoded = Jwt.verifyToken(token) as unknown as { id?: string };
-    return decoded?.id ? String(decoded.id) : null;
+    return decoded?.id && isDocId(String(decoded.id)) ? String(decoded.id) : null;
   } catch {
     return null;
   }
@@ -67,14 +67,13 @@ export async function resolveAddress(
   body: { addressId?: string; address?: AddressInput }
 ) {
   if (body.addressId) {
-    const saved = await Address.findOne({ _id: body.addressId, userId }).lean();
+    const saved = await getAddress(userId, String(body.addressId));
     if (!saved) throw new OrderError("Address not found", 404);
-    const { _id, userId: _u, __v, ...rest } = saved as any;
-    return validateAddress(rest);
+    return validateAddress(saved);
   }
   if (body.address) {
     const address = validateAddress(body.address);
-    await Address.create({ ...address, userId });
+    await createAddress(userId, address);
     return address;
   }
   throw new OrderError("Choose a delivery address");
@@ -82,18 +81,19 @@ export async function resolveAddress(
 
 export const DELIVERY_FEE = 0;
 
-/** Builds order lines from the user's cart using current database prices and stock. */
+/** Builds order lines from the user's cart using current prices and stock. */
 export async function buildOrderFromCart(userId: string) {
-  const cart = await Cart.findOne({ user: userId }).lean();
-  const lines = (cart as any)?.products ?? [];
+  const lines = await getCartLines(userId);
   if (!lines.length) throw new OrderError("Your bag is empty");
 
-  const ids = lines.map((l: any) => l.productId);
-  const products = await Product.find({ _id: { $in: ids } }).lean();
-  const byId = new Map(products.map((p: any) => [String(p._id), p]));
+  const products = await query<any[]>(
+    `*[_type == "product" && _id in $ids]{ _id, name, price, stock, "is_active": coalesce(isActive, true) }`,
+    { ids: lines.map((l) => l.productId) }
+  );
+  const byId = new Map(products.map((p) => [p._id, p]));
 
-  const items = lines.map((line: any) => {
-    const product: any = byId.get(String(line.productId));
+  const items = lines.map((line) => {
+    const product = byId.get(line.productId);
     const quantity = Number(line.quantity);
     if (!product || product.is_active === false) {
       throw new OrderError("An item in your bag is no longer available. Please remove it and try again.");
@@ -101,7 +101,7 @@ export async function buildOrderFromCart(userId: string) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM) {
       throw new OrderError(`Invalid quantity for ${product.name}`);
     }
-    if (product.stock < quantity) {
+    if ((product.stock ?? 0) < quantity) {
       throw new OrderError(
         product.stock > 0
           ? `Only ${product.stock} left of ${product.name}. Please update your bag.`
@@ -109,15 +109,15 @@ export async function buildOrderFromCart(userId: string) {
       );
     }
     return {
-      productId: product._id,
+      productId: product._id as string,
       quantity,
-      price: product.price,
+      price: product.price as number,
       totalPrice: product.price * quantity,
       productStatus: "pending",
     };
   });
 
-  const subtotal = items.reduce((sum: number, i: any) => sum + i.totalPrice, 0);
+  const subtotal = items.reduce((sum, i) => sum + i.totalPrice, 0);
   return { items, subtotal, deliveryFee: DELIVERY_FEE, totalAmount: subtotal + DELIVERY_FEE };
 }
 
@@ -131,66 +131,221 @@ export function hmacHex(secret: string, payload: string) {
   return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
+/* ── Orders in Sanity ─────────────────────────────────────────────────── */
+
+type RawOrder = {
+  _id: string;
+  _rev: string;
+  userId: string;
+  orderStatus: string;
+  paymentStatus: string;
+  razorpayPaymentId?: string;
+  totalAmount?: number;
+  subtotal: number;
+  products: { _key: string; productId: string; quantity: number; productStatus?: string }[];
+};
+
+const RAW_FIELDS = `_id, _rev, userId, orderStatus, paymentStatus, razorpayPaymentId, totalAmount, subtotal,
+  "products": products[]{ _key, "productId": productId._ref, quantity, productStatus }`;
+
+/** The order as the store shows it, each line with its product filled in. */
+const VIEW_FIELDS = `
+  _id, "user": userId, delivery_address, payment, razorpayOrderId, razorpayPaymentId, paymentStatus,
+  razorpayRefundId, deliveryFee, totalAmount, subtotal, orderStatus, orderDate,
+  "statusHistory": coalesce(statusHistory, [])[]{ status, at, note },
+  "products": products[]{ "_id": _key, quantity, price, totalPrice, productStatus, cancelReason, returnReason,
+    "productId": productId->{ ${PRODUCT_FIELDS} } },
+  "createdAt": _createdAt, "updatedAt": _updatedAt`;
+
+const historyEntry = (status: string, note?: string) => ({
+  _key: newKey(),
+  status,
+  at: new Date().toISOString(),
+  ...(note ? { note } : {}),
+});
+
+export async function createOrder(input: {
+  userId: string;
+  deliveryAddress: Record<string, string>;
+  razorpayOrderId: string;
+  items: Awaited<ReturnType<typeof buildOrderFromCart>>["items"];
+  subtotal: number;
+  deliveryFee: number;
+  totalAmount: number;
+}) {
+  const now = new Date().toISOString();
+  return sanity().create({
+    _id: newId("order"),
+    _type: "order",
+    userId: input.userId,
+    delivery_address: input.deliveryAddress,
+    payment: "Razorpay",
+    razorpayOrderId: input.razorpayOrderId,
+    paymentStatus: "pending",
+    orderStatus: "pending",
+    orderDate: now,
+    subtotal: input.subtotal,
+    deliveryFee: input.deliveryFee,
+    totalAmount: input.totalAmount,
+    statusHistory: [historyEntry("pending", "Awaiting payment")],
+    products: input.items.map((i) => ({
+      _key: newKey(),
+      productId: { _type: "reference", _ref: i.productId, _weak: true },
+      quantity: i.quantity,
+      price: i.price,
+      totalPrice: i.totalPrice,
+      productStatus: i.productStatus,
+    })),
+  });
+}
+
+/** Orders the customer can see (not abandoned checkouts), newest first. */
+export function listOrders(userId: string) {
+  return query<any[]>(
+    `*[_type == "order" && userId == $userId && !(orderStatus in ["pending", "payment_failed"])] | order(_createdAt desc){ ${VIEW_FIELDS} }`,
+    { userId }
+  );
+}
+
+export function getOrderView(id: string, userId?: string) {
+  if (!isDocId(id)) return Promise.resolve(null);
+  return query<any | null>(
+    `*[_type == "order" && _id == $id ${userId ? "&& userId == $userId" : ""}][0]{ ${VIEW_FIELDS} }`,
+    { id, userId: userId ?? null }
+  );
+}
+
+export function findRawOrder(filter: { id?: string; razorpayOrderId?: string; userId?: string }) {
+  const where = [
+    `_type == "order"`,
+    filter.id ? `_id == $id` : "",
+    filter.razorpayOrderId ? `razorpayOrderId == $razorpayOrderId` : "",
+    filter.userId ? `userId == $userId` : "",
+  ].filter(Boolean);
+  if (filter.id && !isDocId(filter.id)) return Promise.resolve(null);
+  return query<RawOrder | null>(`*[${where.join(" && ")}][0]{ ${RAW_FIELDS} }`, {
+    id: filter.id ?? null,
+    razorpayOrderId: filter.razorpayOrderId ?? null,
+    userId: filter.userId ?? null,
+  });
+}
+
+const isConflict = (err: any) => err?.statusCode === 409 || /revision/i.test(String(err?.message));
+
 /**
  * Marks a pending order as paid exactly once, then decrements stock and removes the
- * purchased items from the cart. Safe to call repeatedly (verify + webhook).
+ * purchased items from the cart. Safe to call repeatedly (verify + webhook): the update
+ * only applies to the revision that was read, so a second caller loses the race.
  */
 export async function finalizePaidOrder(razorpayOrderId: string, razorpayPaymentId: string) {
-  const order: any = await Order.findOneAndUpdate(
-    { razorpayOrderId, paymentStatus: { $ne: "paid" }, orderStatus: { $in: ["pending", "payment_failed"] } },
-    {
-      $set: {
+  const order = await findRawOrder({ razorpayOrderId });
+  if (!order) return null;
+  if (order.paymentStatus === "paid" || !["pending", "payment_failed"].includes(order.orderStatus)) {
+    return order;
+  }
+
+  try {
+    await sanity()
+      .patch(order._id)
+      .ifRevisionId(order._rev)
+      .set({
         paymentStatus: "paid",
         orderStatus: "placed",
         razorpayPaymentId,
-        "products.$[].productStatus": "placed",
-      },
-      $push: { statusHistory: { status: "placed", note: "Payment received" } },
-    },
-    { new: true }
-  );
-
-  if (!order) {
-    return Order.findOne({ razorpayOrderId });
+        ...Object.fromEntries(order.products.map((p) => [`products[_key=="${p._key}"].productStatus`, "placed"])),
+      })
+      .setIfMissing({ statusHistory: [] })
+      .append("statusHistory", [historyEntry("placed", "Payment received")])
+      .commit();
+  } catch (err) {
+    if (isConflict(err)) return findRawOrder({ razorpayOrderId });
+    throw err;
   }
 
   for (const item of order.products) {
-    const res = await Product.updateOne(
-      { _id: item.productId, stock: { $gte: item.quantity } },
-      { $inc: { stock: -item.quantity } }
-    );
-    if (res.modifiedCount === 0) {
-      await Product.updateOne({ _id: item.productId }, { $set: { stock: 0 } });
-      console.warn(`[orders] Stock ran out for ${item.productId} on paid order ${order._id}`);
+    try {
+      const updated: any = await sanity().patch(item.productId).dec({ stock: item.quantity }).commit();
+      if ((updated?.stock ?? 0) < 0) {
+        await sanity().patch(item.productId).set({ stock: 0 }).commit();
+        console.warn(`[orders] Stock ran out for ${item.productId} on paid order ${order._id}`);
+      }
+    } catch (err) {
+      console.error(`[orders] Could not update stock for ${item.productId}`, err);
     }
   }
 
-  const purchased = order.products.map((p: any) => p.productId);
-  const cart: any = await Cart.findOne({ user: order.user });
-  if (cart) {
-    cart.products = cart.products.filter(
-      (line: any) => !purchased.some((id: any) => String(id) === String(line.productId))
-    );
-    cart.cartTotal = cart.products.reduce((s: number, l: any) => s + (l.totalPrice || 0), 0);
-    if (cart.products.length) await cart.save();
-    else await Cart.deleteOne({ _id: cart._id });
-  }
+  const purchased = new Set(order.products.map((p) => p.productId));
+  const lines = await getCartLines(order.userId);
+  await saveCartLines(order.userId, lines.filter((l) => !purchased.has(l.productId)));
 
-  return order;
+  return { ...order, paymentStatus: "paid", orderStatus: "placed" };
 }
 
 export async function markPaymentFailed(razorpayOrderId: string, reason?: string) {
-  await Order.updateOne(
-    { razorpayOrderId, paymentStatus: "pending" },
-    {
-      $set: { paymentStatus: "failed", orderStatus: "payment_failed" },
-      $push: { statusHistory: { status: "payment_failed", note: reason } },
-    }
-  );
+  const order = await findRawOrder({ razorpayOrderId });
+  if (!order || order.paymentStatus !== "pending") return;
+  try {
+    await sanity()
+      .patch(order._id)
+      .ifRevisionId(order._rev)
+      .set({ paymentStatus: "failed", orderStatus: "payment_failed" })
+      .setIfMissing({ statusHistory: [] })
+      .append("statusHistory", [historyEntry("payment_failed", reason)])
+      .commit();
+  } catch (err) {
+    if (!isConflict(err)) throw err;
+  }
 }
 
-export async function restockOrder(order: any) {
+export async function restockOrder(order: Pick<RawOrder, "products">) {
   for (const item of order.products) {
-    await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+    try {
+      await sanity().patch(item.productId).setIfMissing({ stock: 0 }).inc({ stock: item.quantity }).commit();
+    } catch (err) {
+      console.error(`[orders] Could not restock ${item.productId}`, err);
+    }
   }
+}
+
+const CANCELLABLE = ["pending", "placed", "payment_failed"];
+
+/**
+ * Cancels the customer's order if it has not shipped. Returns the order as it was before,
+ * or throws an OrderError explaining why it can't be cancelled.
+ */
+export async function cancelOrder(id: string, userId: string) {
+  const order = await findRawOrder({ id, userId });
+  if (!order) throw new OrderError("Order not found", 404);
+  if (!CANCELLABLE.includes(order.orderStatus)) {
+    throw new OrderError(`This order can't be cancelled because it is ${order.orderStatus}.`);
+  }
+  try {
+    await sanity()
+      .patch(order._id)
+      .ifRevisionId(order._rev)
+      .set({
+        orderStatus: "cancelled",
+        ...Object.fromEntries(order.products.map((p) => [`products[_key=="${p._key}"].productStatus`, "cancelled"])),
+      })
+      .setIfMissing({ statusHistory: [] })
+      .append("statusHistory", [historyEntry("cancelled", "Cancelled by customer")])
+      .commit();
+  } catch (err) {
+    if (isConflict(err)) throw new OrderError("The order just changed. Please refresh and try again.", 409);
+    throw err;
+  }
+  return order;
+}
+
+export async function recordRefund(orderId: string, refundId: string | null) {
+  const patch = sanity().patch(orderId);
+  if (refundId) {
+    patch
+      .set({ paymentStatus: "refunded", razorpayRefundId: refundId })
+      .setIfMissing({ statusHistory: [] })
+      .append("statusHistory", [historyEntry("refunded", `Refund ${refundId}`)]);
+  } else {
+    patch.set({ paymentStatus: "refund_failed" });
+  }
+  await patch.commit();
 }

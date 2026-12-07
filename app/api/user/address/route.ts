@@ -1,39 +1,30 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import Jwt from "@/lib/services/jwt.js";
-import Address from "@/lib/models/Address.js";
-import dbConnect from "@/lib/db";
-import { OrderError, validateAddress } from "@/lib/services/orderService";
+import { createAddress, listAddresses } from "@/lib/data/customers";
+import { OrderError, currentUserId, validateAddress } from "@/lib/services/orderService";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await dbConnect();
-    const token = cookies().get("token")?.value;
-    if (!token) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
-
-    const decoded = Jwt.verifyToken(token);
-    const addresses = await Address.find({ userId: decoded.id });
-    
-    return NextResponse.json({ success: true, addresses });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
+    const userId = currentUserId();
+    if (!userId) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
+    return NextResponse.json({ success: true, addresses: await listAddresses(userId) });
+  } catch (err) {
+    console.error("[address:list]", err);
+    return NextResponse.json({ success: false, message: "Could not load addresses" }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
-    await dbConnect();
-    const token = cookies().get("token")?.value;
-    if (!token) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
+    const userId = currentUserId();
+    if (!userId) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
 
-    const decoded = Jwt.verifyToken(token);
-    const fields = validateAddress(await req.json());
-    const address = await Address.create({ userId: decoded.id, ...fields });
-
+    const body = await req.json().catch(() => ({}));
+    const fields = validateAddress({ ...body, district: body.district || body.city });
+    const address = await createAddress(userId, fields);
     return NextResponse.json({ success: true, message: "Address saved successfully", address });
-  } catch (err: any) {
+  } catch (err) {
     if (err instanceof OrderError) {
       return NextResponse.json({ success: false, message: err.message }, { status: err.status });
     }

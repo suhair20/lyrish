@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import Order from "@/lib/models/orderModel.js";
-import dbConnect from "@/lib/db";
 import {
   finalizePaidOrder,
+  findRawOrder,
   hmacHex,
   markPaymentFailed,
   signaturesMatch,
@@ -23,13 +22,12 @@ export async function POST(req: Request) {
   }
 
   try {
-    await dbConnect();
     const event = JSON.parse(raw);
     const payment = event?.payload?.payment?.entity;
     if (!payment?.order_id) return NextResponse.json({ ok: true });
 
     if (event.event === "payment.captured" || event.event === "order.paid") {
-      const order: any = await Order.findOne({ razorpayOrderId: payment.order_id });
+      const order = await findRawOrder({ razorpayOrderId: String(payment.order_id) });
       if (!order) return NextResponse.json({ ok: true });
 
       const expectedPaise = Math.round((order.totalAmount ?? order.subtotal) * 100);

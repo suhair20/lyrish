@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import Order from "@/lib/models/orderModel.js";
 import { razorpay } from "@/lib/config/razorpay.js";
-import dbConnect from "@/lib/db";
 import {
   OrderError,
   buildOrderFromCart,
+  createOrder,
   currentUserId,
+  listOrders,
   resolveAddress,
 } from "@/lib/services/orderService";
 
@@ -13,18 +13,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await dbConnect();
     const userId = currentUserId();
     if (!userId) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
-
-    const orders = await Order.find({
-      user: userId,
-      orderStatus: { $nin: ["pending", "payment_failed"] },
-    })
-      .populate({ path: "products.productId" })
-      .sort({ createdAt: -1 });
-
-    return NextResponse.json(orders);
+    return NextResponse.json(await listOrders(userId));
   } catch (error) {
     console.error("[orders:list]", error);
     return NextResponse.json({ message: "Error fetching orders" }, { status: 500 });
@@ -33,7 +24,6 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await dbConnect();
     const userId = currentUserId();
     if (!userId) return NextResponse.json({ message: "Please sign in to check out" }, { status: 401 });
 
@@ -44,23 +34,18 @@ export async function POST(req: Request) {
     const rzpOrder = await razorpay.orders.create({
       amount: Math.round(totalAmount * 100),
       currency: "INR",
-      receipt: `lobuy_${Date.now()}`,
+      receipt: `lyrish_${Date.now()}`,
       notes: { userId },
     });
 
-    const order = await Order.create({
-      user: userId,
-      delivery_address: deliveryAddress,
-      payment: "Razorpay",
+    const order = await createOrder({
+      userId,
+      deliveryAddress,
       razorpayOrderId: rzpOrder.id,
-      products: items,
+      items,
       subtotal,
       deliveryFee,
       totalAmount,
-      orderDate: new Date(),
-      orderStatus: "pending",
-      paymentStatus: "pending",
-      statusHistory: [{ status: "pending", note: "Awaiting payment" }],
     });
 
     return NextResponse.json(

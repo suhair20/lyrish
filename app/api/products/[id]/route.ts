@@ -1,19 +1,15 @@
 import { NextResponse } from "next/server";
-import Product from "@/lib/models/product.Model.js";
-import dbConnect from "@/lib/db";
+import { getProduct } from "@/lib/data/catalog";
 
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export const dynamic = "force-dynamic";
+
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
   try {
-    await dbConnect();
-    const { id } = params;
-
-    if (!id) return NextResponse.json({ message: "Product ID is required" }, { status: 400 });
-
-    const product = await Product.findById(id);
+    const product = await getProduct(params.id);
     if (!product) return NextResponse.json({ message: "Product not found" }, { status: 404 });
-
     return NextResponse.json(product);
-  } catch (error: any) {
-    return NextResponse.json({ message: "Server error", error: error.message }, { status: 500 });
+  } catch (error) {
+    console.error("[product]", error);
+    return NextResponse.json({ message: "Server error" }, { status: 500 });
   }
 }

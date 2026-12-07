@@ -1,6 +1,6 @@
+import crypto from "crypto";
 import { headers } from "next/headers";
-import RateLimit from "@/lib/models/rateLimitModel.js";
-import dbConnect from "@/lib/db";
+import { getDoc, sanity } from "@/lib/sanity";
 
 export function clientIp() {
   const h = headers();
@@ -11,33 +11,41 @@ export function clientIp() {
   );
 }
 
+/** One private counter document per key ("ratelimit.<hash>"); the key itself (an IP or email) is not stored. */
+const limitId = (key: string) =>
+  `ratelimit.${crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)}`;
+
 /**
- * Fixed-window counter stored in MongoDB (expired windows are removed by a TTL
- * index). Returns the seconds to wait when the limit is exceeded, or 0 when the
- * request may proceed. Fails open so a database hiccup doesn't lock everyone out.
+ * Fixed-window counter stored in Sanity. Returns the seconds to wait when the limit is
+ * exceeded, or 0 when the request may proceed. Fails open so a database hiccup doesn't
+ * lock everyone out.
  */
 export async function rateLimit(key: string, limit: number, windowSec: number) {
   try {
-    await dbConnect();
-    const now = new Date();
-    const fresh = new Date(now.getTime() + windowSec * 1000);
-    const live = { $gt: ["$expiresAt", now] };
+    const id = limitId(key);
+    const now = Date.now();
+    const doc: any = await getDoc(id);
+    const live = doc && new Date(doc.expiresAt).getTime() > now;
 
-    const res: any = await RateLimit.collection.findOneAndUpdate(
-      { _id: key as any },
-      [
-        {
-          $set: {
-            count: { $cond: [live, { $add: ["$count", 1] }, 1] },
-            expiresAt: { $cond: [live, "$expiresAt", fresh] },
-          },
-        },
-      ],
-      { upsert: true, returnDocument: "after" }
-    );
-    const doc = res && "value" in res && "ok" in res ? res.value : res;
-    if (!doc || doc.count <= limit) return 0;
-    return Math.max(1, Math.ceil((new Date(doc.expiresAt).getTime() - now.getTime()) / 1000));
+    let count: number;
+    let expiresAt: number;
+    if (live) {
+      const updated: any = await sanity().patch(id).inc({ count: 1 }).commit();
+      count = updated.count;
+      expiresAt = new Date(updated.expiresAt).getTime();
+    } else {
+      expiresAt = now + windowSec * 1000;
+      count = 1;
+      await sanity().createOrReplace({
+        _id: id,
+        _type: "rateLimit",
+        count,
+        expiresAt: new Date(expiresAt).toISOString(),
+      });
+    }
+
+    if (count <= limit) return 0;
+    return Math.max(1, Math.ceil((expiresAt - now) / 1000));
   } catch (error) {
     console.error("[rateLimit]", error);
     return 0;
@@ -46,8 +54,7 @@ export async function rateLimit(key: string, limit: number, windowSec: number) {
 
 export async function resetRateLimit(key: string) {
   try {
-    await dbConnect();
-    await RateLimit.deleteOne({ _id: key });
+    await sanity().delete(limitId(key));
   } catch {
     // best effort
   }

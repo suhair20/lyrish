@@ -16,6 +16,8 @@ export type RailItem = {
   price?: number;
   mrp?: number;
   images: string[];
+  /** Side each photo shows (parallel to `images`): back / left / right, or none (front, detail). */
+  imageViews?: (string | null | undefined)[];
   /** Illustration colourway, used when the item has no photo. */
   variant: KurtiVariant;
   /** Extra hem length for the illustration, so the line-up isn't perfectly even. */

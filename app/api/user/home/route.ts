@@ -1,37 +1,19 @@
 import { NextResponse } from "next/server";
-import Product from "@/lib/models/product.Model.js";
-// Registers the schema used by .populate("category").
-import "@/lib/models/CategoryModel.js";
-import Look from "@/lib/models/LookModel.js";
-import dbConnect from "@/lib/db";
+import { listLooks, listProducts } from "@/lib/data/catalog";
 
 export const dynamic = "force-dynamic";
 
-const LIMITS = { hero: 5, collection: 8, spotlight: 3, deals: 10, new_arrivals: 10 } as const;
+/** How many products each homepage section shows. "collection" is the hanging rail. */
+const LIMITS = { hero: 5, collection: 20, spotlight: 3, deals: 10, new_arrivals: 10 } as const;
 type Section = keyof typeof LIMITS;
 
 const discount = (p: any) => (p.mrp && p.mrp > p.price ? (p.mrp - p.price) / p.mrp : 0);
 
 export async function GET() {
   try {
-    await dbConnect();
-    const products: any[] = await Product.find({ is_active: { $ne: false } })
-      .populate("category", "name")
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .lean();
+    const [products, looks] = await Promise.all([listProducts(200), listLooks(12)]);
 
-    // Lookbook: active looks whose pinned products are still on sale.
-    const looks = (
-      await Look.find({ is_active: { $ne: false } })
-        .sort({ order: 1, createdAt: 1 })
-        .limit(12)
-        .populate({ path: "pieces.product", match: { is_active: { $ne: false } } })
-        .lean()
-    )
-      .map((look: any) => ({ ...look, pieces: (look.pieces ?? []).filter((p: any) => p.product) }))
-      .filter((look: any) => look.pieces.length);
-
+    // Products ticked for a section in the admin; with none ticked, a sensible default.
     const picked = (section: Section) =>
       products.filter((p) => p.homeSections?.includes(section)).slice(0, LIMITS[section]);
 

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import User from "@/lib/models/userModel.js";
 import Jwt from "@/lib/services/jwt.js";
+import { upsertVerifiedUser } from "@/lib/data/customers";
 import { otpService } from "@/lib/services/otpService.js";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/services/rateLimit";
 import { sessionCookieOptions } from "@/lib/security";
-import dbConnect from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +27,8 @@ export async function POST(req: Request) {
       );
     }
 
-    await dbConnect();
-    const user = await User.findOneAndUpdate(
-      { email },
-      { $set: { isVerified: true }, $setOnInsert: { email } },
-      { new: true, upsert: true, collation: { locale: "en", strength: 2 } }
-    ).select("-Password");
-
+    const user = await upsertVerifiedUser(email);
+    if (!user) throw new Error("Account could not be created");
     if (user.is_blocked) {
       return NextResponse.json(
         { success: false, message: "This account has been suspended. Please contact support." },

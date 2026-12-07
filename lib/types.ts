@@ -1,6 +1,8 @@
 export type ProductImage = {
   url: string;
   public_id?: string;
+  /** Which side of the piece the photo shows, set in the admin (the main photo is the front). */
+  view?: "back" | "left" | "right" | null;
 };
 
 export type Category = {

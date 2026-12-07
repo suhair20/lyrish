@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import User from "@/lib/models/userModel.js";
+import { findUserByEmail } from "@/lib/data/customers";
 import { otpService } from "@/lib/services/otpService.js";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/services/rateLimit";
-import dbConnect from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +23,7 @@ export async function POST(req: Request) {
       (await rateLimit(`otp-send:${email}`, 3, 10 * 60));
     if (wait) return tooManyRequests(wait);
 
-    await dbConnect();
-    const user = await User.findOne({ email }).collation({ locale: "en", strength: 2 }).lean<any>();
+    const user = await findUserByEmail(email);
     if (user?.is_blocked) {
       return NextResponse.json(
         { success: false, message: "This account has been suspended. Please contact support." },

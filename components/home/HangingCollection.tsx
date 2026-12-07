@@ -17,7 +17,8 @@ import RailGarment, {
 import GarmentDetail from "@/components/home/hanging/GarmentDetail";
 import RailSelection from "@/components/home/hanging/RailSelection";
 import Rope, { ropeSag, ropeY } from "@/components/home/hanging/Rope";
-import KurtiIllustration from "@/components/home/hanging/KurtiIllustration";
+import { dressSpecFor, dressSvg } from "@/components/home/hanging/dressArt";
+import { KURTI_PALETTES } from "@/components/home/hanging/kurtiData";
 import type { RailScene, SceneItem } from "@/components/home/hanging/railScene";
 import { whenIntroDone } from "@/lib/intro";
 
@@ -56,7 +57,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /** Same-origin, resized copy of a photo, so the 3D scene can read its pixels. */
 const sceneImageUrl = (src: string) =>
-  src.startsWith("/") && !src.startsWith("//")
+  src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/media/")
     ? src
     : `/_next/image?url=${encodeURIComponent(src)}&w=1200&q=85`;
 
@@ -69,25 +70,21 @@ function hasWebGL() {
   }
 }
 
-/** Standalone SVG markup of a rendered illustration, without its own hanger and shadow. */
-function illustrationMarkup(svg: SVGSVGElement | null) {
-  if (!svg) return undefined;
-  const clone = svg.cloneNode(true) as SVGSVGElement;
-  const cloth = clone.querySelector(":scope > g[filter]");
-  let next = cloth?.nextElementSibling;
-  while (next) {
-    const after = next.nextElementSibling;
-    next.remove();
-    next = after;
-  }
-  clone.querySelector(":scope > ellipse")?.remove();
-  clone.removeAttribute("class");
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  clone.setAttribute("width", "400");
-  clone.setAttribute("height", "1060");
-  return new XMLSerializer().serializeToString(clone);
-}
 const pad = (n: number) => String(n).padStart(2, "0");
+
+const TURN_VIEWS = new Set(["back", "left", "right"]);
+type TurnView = "back" | "left" | "right";
+const isTurnView = (v: unknown): v is TurnView => typeof v === "string" && TURN_VIEWS.has(v);
+
+/**
+ * A piece's back photo (the first photo is always its front). Side photos are not used by
+ * the rail: a side shot rarely lines up with the front one (the sleeves fall differently),
+ * so blending it in made the sides untidy. The sides come from the front photo's edges.
+ */
+function viewsOf(item: RailItem) {
+  const i = item.imageViews?.findIndex((v, k) => k > 0 && v === "back") ?? -1;
+  return i > 0 ? { back: sceneImageUrl(item.images[i]) } : {};
+}
 
 function productsToItems(products: Product[]): RailItem[] {
   return products.map((p, i) => ({
@@ -95,7 +92,8 @@ function productsToItems(products: Product[]): RailItem[] {
     name: p.name,
     price: p.price,
     mrp: p.mrp,
-    images: (p.images ?? []).map((img) => img.url).filter(Boolean),
+    images: (p.images ?? []).filter((img) => img.url).map((img) => img.url),
+    imageViews: (p.images ?? []).filter((img) => img.url).map((img) => img.view),
     variant: VARIANT_CYCLE[i % VARIANT_CYCLE.length],
     drop: DROPS[i % DROPS.length],
     href: `/product/${p._id}`,
@@ -173,7 +171,6 @@ export default function HangingCollection({
 
   // 3D rail (WebGL); the flat DOM rail is the fallback.
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const artRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<RailScene | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
@@ -311,9 +308,45 @@ export default function HangingCollection({
     [onPointerMove]
   );
 
+  // Dragging the spotlit piece turns it round, to see its sides and back. A hint says so for a
+  // few seconds after a piece is picked.
+  const [spinHint, setSpinHint] = useState(false);
+  useEffect(() => {
+    setSpinHint(selected !== null);
+    if (selected === null) return;
+    const t = window.setTimeout(() => setSpinHint(false), 3500);
+    return () => window.clearTimeout(t);
+  }, [selected]);
+  const spinFrom = useRef<{ x: number; startX: number } | null>(null);
+  const onSpinMove = useCallback((e: PointerEvent) => {
+    const s = spinFrom.current;
+    if (!s) return;
+    if (Math.abs(e.clientX - s.startX) > 6) {
+      suppressClick.current = true;
+      setSpinHint(false);
+    }
+    sceneRef.current?.spin((e.clientX - s.x) * 0.012);
+    s.x = e.clientX;
+  }, []);
+  const endSpin = useCallback(() => {
+    spinFrom.current = null;
+    window.removeEventListener("pointermove", onSpinMove);
+    window.removeEventListener("pointerup", endSpin);
+    window.removeEventListener("pointercancel", endSpin);
+  }, [onSpinMove]);
+  useEffect(() => endSpin, [endSpin]);
+
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (selected !== null) return;
+    if (selected !== null) {
+      if (!use3d || sceneRef.current?.pick(e.clientX, e.clientY) !== selected) return;
+      suppressClick.current = false;
+      spinFrom.current = { x: e.clientX, startX: e.clientX };
+      window.addEventListener("pointermove", onSpinMove);
+      window.addEventListener("pointerup", endSpin);
+      window.addEventListener("pointercancel", endSpin);
+      return;
+    }
     suppressClick.current = false;
     pointer.current = {
       startX: e.clientX,
@@ -471,14 +504,34 @@ export default function HangingCollection({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || !count) return;
-    const sceneItems: SceneItem[] = items.map((item) => ({
-      id: item.id,
-      image: item.images[0] ? sceneImageUrl(item.images[0]) : undefined,
-      svg: illustrationMarkup(
-        artRef.current?.querySelector<SVGSVGElement>(`[data-art="${CSS.escape(item.id)}"] svg`) ?? null
-      ),
-      label: item.price !== undefined ? formatPrice(item.price) : "New",
-    }));
+    // Each piece hangs as its main photo, the one uploaded in the admin. A product with no
+    // photo yet is drawn instead, in its style, colour and print.
+    const sceneItems: SceneItem[] = items.map((item, i) =>
+      item.images[0]
+        ? {
+            id: item.id,
+            image: sceneImageUrl(item.images[0]),
+            views: viewsOf(item),
+            label: item.price !== undefined ? formatPrice(item.price) : "New",
+          }
+        : {
+            id: item.id,
+            svg: dressSvg(
+              dressSpecFor(
+                {
+                  name: item.name,
+                  colors: item.product?.colors?.length
+                    ? item.product.colors
+                    : item.product
+                      ? undefined
+                      : [{ hex: KURTI_PALETTES[item.variant].base }],
+                },
+                i
+              )
+            ),
+            label: item.price !== undefined ? formatPrice(item.price) : "New",
+          }
+    );
     scene.setItems(sceneItems);
   }, [items, count, sceneMounted]);
 
@@ -494,20 +547,27 @@ export default function HangingCollection({
     sceneRef.current?.setSelected(use3d ? selected : null);
   }, [selected, use3d, sceneMounted]);
 
-  // Tapping one of the photos in the panel hangs that photo; leaving puts the first one back.
+  // Tapping one of the photos in the panel: the back photo turns the piece round; an old side
+  // photo just leaves it facing front; any other photo hangs in place of the main one.
+  // Leaving puts the main one back.
   useEffect(() => {
     swapped.current.clear();
   }, [items]);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    const item = selected !== null ? items[selected] : undefined;
+    const src = item?.images[shownPhoto];
+    const view = item?.imageViews?.[shownPhoto];
+    const turn = shownPhoto > 0 && isTurnView(view);
     for (const i of Array.from(swapped.current)) {
-      if (i === selected && shownPhoto > 0) continue;
+      if (i === selected && shownPhoto > 0 && !turn) continue;
       scene.setImage(i, undefined);
       swapped.current.delete(i);
     }
-    const src = selected !== null ? items[selected]?.images[shownPhoto] : undefined;
-    if (selected !== null && shownPhoto > 0 && src) {
+    if (selected === null) return;
+    scene.turnTo(selected, turn && view === "back" ? "back" : "front");
+    if (shownPhoto > 0 && src && !turn) {
       scene.setImage(selected, sceneImageUrl(src));
       swapped.current.add(selected);
     }
@@ -637,6 +697,16 @@ export default function HangingCollection({
               };
             }}
           />
+        )}
+
+        {use3d && selected !== null && (
+          <p
+            className={`pointer-events-none absolute bottom-3 left-[32%] hidden -translate-x-1/2 rounded-full bg-white/80 px-3 py-1 text-[11px] font-medium text-ink/70 shadow-sm backdrop-blur transition-opacity duration-700 md:block ${
+              spinHint ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            Drag the dress to turn it
+          </p>
         )}
 
         {showDom && <Rope width={width} top={m.railTop} sag={m.sag} />}
@@ -820,15 +890,6 @@ export default function HangingCollection({
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-      </div>
-
-      {/* Artwork the 3D scene rasterises for pieces without photos */}
-      <div ref={artRef} hidden aria-hidden>
-        {items.map((item) => (
-          <div key={item.id} data-art={item.id}>
-            <KurtiIllustration variant={item.variant} title={item.name} hemExtra={item.drop} />
-          </div>
-        ))}
       </div>
 
       {detail !== null && items[detail] && (

@@ -1,21 +1,14 @@
 import { NextResponse } from "next/server";
-import Product from "@/lib/models/product.Model.js";
-import dbConnect from "@/lib/db";
+import { listProducts } from "@/lib/data/catalog";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    await dbConnect();
-    const url = new URL(req.url);
-    const limit = Number(url.searchParams.get("limit")) || 5;
-
-    const products = await Product.find({ is_active: true })
-      .sort({ createdAt: -1 })
-      .limit(limit);
-
-    return NextResponse.json(products);
-  } catch (error: any) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+    const limit = Number(new URL(req.url).searchParams.get("limit")) || 5;
+    return NextResponse.json(await listProducts(limit));
+  } catch (error) {
+    console.error("[products]", error);
+    return NextResponse.json({ message: "Could not load products" }, { status: 500 });
   }
 }

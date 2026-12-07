@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import Order from "@/lib/models/orderModel.js";
 import { razorpay } from "@/lib/config/razorpay.js";
-import dbConnect from "@/lib/db";
 import {
   currentUserId,
   finalizePaidOrder,
+  findRawOrder,
   hmacHex,
   markPaymentFailed,
   signaturesMatch,
@@ -14,7 +13,6 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    await dbConnect();
     const userId = currentUserId();
     if (!userId) return NextResponse.json({ message: "Not logged in" }, { status: 401 });
 
@@ -25,7 +23,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Missing payment details" }, { status: 400 });
     }
 
-    const order: any = await Order.findOne({ razorpayOrderId: razorpay_order_id, user: userId });
+    const order = await findRawOrder({ razorpayOrderId: String(razorpay_order_id), userId });
     if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
 
     if (order.paymentStatus === "paid") {

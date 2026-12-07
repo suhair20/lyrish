@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Maximize2, X } from "lucide-react";
@@ -9,7 +10,6 @@ import { useCart } from "@/context/CartContext";
 import type { AddToBagOptions } from "@/lib/addToBag";
 import { formatPrice, type RailItem } from "./RailGarment";
 import { DEFAULT_SIZES } from "./GarmentDetail";
-import Image from "next/image";
 import { Lightbox } from "@/components/product/ProductGallery";
 
 const pad = (n: number) => String(n).padStart(2, "0");
