@@ -22,7 +22,7 @@ export async function GET() {
       return chosen.length ? chosen : fallback().slice(0, LIMITS[section]);
     };
 
-    return NextResponse.json({
+    const body = {
       hero: pick("hero", () => products),
       collection: pick("collection", () => products),
       spotlight: pick("spotlight", () =>
@@ -35,6 +35,11 @@ export async function GET() {
       ),
       newArrivals: pick("new_arrivals", () => products),
       looks,
+    };
+    // Vercel's network keeps a copy for 30s (and serves it while refreshing, for up to 5 min),
+    // so most visitors get the homepage at once; admin changes show within about 30s.
+    return NextResponse.json(body, {
+      headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=300" },
     });
   } catch (error) {
     console.error("[home]", error);

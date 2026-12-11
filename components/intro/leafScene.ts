@@ -34,7 +34,7 @@ function seeded(seed: number) {
 /* ── Leaf shape ──────────────────────────────────────────────────── */
 
 /** Plays the whole timeline this much faster than written (it was authored at 1x). */
-const SPEED = 1.7;
+const SPEED = 2.2;
 
 const LEAF_LENGTH = 2.0;
 const LEAF_HALF_WIDTH = 0.62;

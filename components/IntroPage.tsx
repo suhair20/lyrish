@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import SvgLeaf from "@/components/intro/SvgLeaf";
 import type { LeafScene } from "@/components/intro/leafScene";
 import { markIntroDone } from "@/lib/intro";
+import { LOGO } from "@/components/Logo";
 
 /** sessionStorage key; the inline script in app/layout.tsx reads the same key. */
 export const INTRO_SEEN_KEY = "lyrish_intro_v3";
@@ -11,18 +12,18 @@ export const INTRO_SEEN_KEY = "lyrish_intro_v3";
 const TIMING = {
   /**
    * Time from the 3D leaf starting until the intro dissolves: the leaf finishes unfolding
-   * at ~1.5s (its timeline runs at 1.7x), then a short beat before the hand-off.
-   * Kept short: visitors came for the shop.
+   * at ~1.5s (its timeline runs at 2.2x) and the logo has faded in by ~1.7s, then a calm
+   * beat to take in the logo before everything fades out.
    */
-  threeLeaveAfter: 1900,
-  svgLeaveAfter: 1700,
+  threeLeaveAfter: 2600,
+  svgLeaveAfter: 2600,
   /**
    * If three.js and the scene aren't ready by then, use the light SVG leaf instead.
    * Development builds ship three.js unminified and compile it on demand, so allow longer there.
    */
   loadBudget: process.env.NODE_ENV === "production" ? 1200 : 2500,
-  /** Length of the dissolve into the homepage; matches .lyrish-intro-leaving in globals.css. */
-  exit: 650,
+  /** Length of the fade into the homepage; matches .lyrish-intro-leaving in globals.css. */
+  exit: 900,
 };
 
 type Mode = "pending" | "three" | "svg";
@@ -73,7 +74,8 @@ function canRender3D(): boolean {
 /**
  * Opening animation, once per browser session, on warm ivory: a realistic 3D leaf grows on
  * its stem, unfolds from its midrib and floats for a moment, then the whole scene dissolves
- * into the homepage (which has been rendering underneath all along). No logo or text.
+ * into the homepage (which has been rendering underneath all along). The Lyrish wordmark fades in
+ * underneath the leaf as it opens.
  */
 export default function IntroPage() {
   const [phase, setPhase] = useState<"playing" | "leaving" | "done">("playing");
@@ -164,6 +166,9 @@ export default function IntroPage() {
 
   useEffect(() => {
     if (phase !== "leaving") return;
+    // The fade-out runs on its own (CSS), so the hanging rail can start building now: it
+    // is ready about the moment the intro has gone, instead of starting only then.
+    markIntroDone();
     const timer = window.setTimeout(() => setPhase("done"), TIMING.exit);
     return () => window.clearTimeout(timer);
   }, [phase]);
@@ -171,7 +176,7 @@ export default function IntroPage() {
   // Free the GPU as soon as the intro is gone.
   useEffect(() => {
     if (phase !== "done") return;
-    markIntroDone(); // the page can start its heavy work now
+    markIntroDone(); // already sent when the fade-out began; this covers a skipped intro
     sceneRef.current?.dispose();
     sceneRef.current = null;
   }, [phase]);
@@ -188,16 +193,25 @@ export default function IntroPage() {
     >
       <div className="il-glow" aria-hidden />
 
-      <div className="il-stage relative flex items-center justify-center" aria-hidden>
+      <div className="il-stage relative flex flex-col items-center justify-center" aria-hidden>
         {(mode === "pending" || mode === "three") && (
           <canvas
             ref={canvasRef}
-            className={`block h-[min(64svh,560px)] w-[min(48svh,430px)] transition-opacity duration-500 ${
+            className={`block h-[min(46svh,400px)] w-[min(36svh,310px)] transition-opacity duration-700 ${
               mode === "three" ? "opacity-100" : "opacity-0"
             }`}
           />
         )}
         {mode === "svg" && <SvgLeaf />}
+        {/* The wordmark fades in under the leaf as it opens; it holds its place but waits for the leaf. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={LOGO.green}
+          alt=""
+          width={LOGO.width}
+          height={LOGO.height}
+          className={`h-14 w-auto sm:h-16 ${mode === "pending" ? "opacity-0" : "il-logo"} ${mode === "svg" ? "mt-6" : "-mt-2"}`}
+        />
       </div>
 
       <button

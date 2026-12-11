@@ -68,15 +68,25 @@ function cartTarget(): HTMLElement | null {
   return all.find((el) => visibleRect(el)) ?? null;
 }
 
-function pulse(el: HTMLElement | null) {
+/** The Bag button catches the bag: a bounce and a soft green ring spreading out. */
+function pulse(el: HTMLElement | null, calm = false) {
+  if (calm) {
+    // Reduced motion: just the glow, no bounce.
+    el?.animate(
+      [{ boxShadow: "0 0 0 0 rgba(46, 125, 72, 0.55)" }, { boxShadow: "0 0 0 14px rgba(46, 125, 72, 0)" }],
+      { duration: 700, easing: "ease-out" }
+    );
+    return;
+  }
   el?.animate(
     [
-      { transform: "scale(1)" },
-      { transform: "scale(1.22)", offset: 0.35 },
-      { transform: "scale(0.94)", offset: 0.7 },
-      { transform: "scale(1)" },
+      { transform: "scale(1)", boxShadow: "0 0 0 0 rgba(46, 125, 72, 0.55)" },
+      { transform: "scale(1.22)", offset: 0.3 },
+      { transform: "scale(0.92)", offset: 0.6 },
+      { transform: "scale(1.04)", offset: 0.8 },
+      { transform: "scale(1)", boxShadow: "0 0 0 14px rgba(46, 125, 72, 0)" },
     ],
-    { duration: 520, easing: "ease-out" }
+    { duration: 700, easing: "ease-out" }
   );
 }
 
@@ -88,7 +98,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: Partial<CSSSty
 }
 
 /* ── The bag ─────────────────────────────────────────────────────────
- * A white paper shopping bag seen a little from the left and above, drawn in a 200×260 box:
+ * A paper shopping bag (Lyrish green, or white on dark themes: see bagPalette) seen a little from the left and above, drawn in a 200×260 box:
  * front panel (x 20–150, y 70–250), the right gusset folding back to x 182, the open top
  * showing the inside, and twisted rope handles knotted through eyelets. It is split in two
  * layers so products can drop in between: the back (inside, far handle, shadow) and the
@@ -99,22 +109,101 @@ const VB_H = 260;
 const FRONT = { left: 20, right: 150, top: 70, bottom: 250 };
 let bagSeq = 0;
 
-function rope(d: string) {
+/** Bag colours. Lyrish forest green with a cream wordmark over anything light (white panels,
+ * product photos, ivory pages), so it never disappears into it; the white paper bag over dark. */
+type BagPalette = {
+  front: [string, string, string];
+  hem: string;
+  hemLine: string;
+  gusL: [string, string];
+  gusR: [string, string];
+  inside: [string, string];
+  backwall: [string, string];
+  word: string;
+  sub: string;
+  rope: [string, string, string];
+  eyelet: [string, string, string];
+  grain: string;
+};
+const GREEN_BAG: BagPalette = {
+  front: ["#2B6B3D", "#215A32", "#18452A"],
+  hem: "#1C4D2A",
+  hemLine: "rgba(255,255,255,0.22)",
+  gusL: ["#173F26", "#133620"],
+  gusR: ["#1B482B", "#153C23"],
+  inside: ["#0F2A18", "#08190E"],
+  backwall: ["#2E623C", "#1A3F26"],
+  word: "#F5EEDC",
+  sub: "#D2BD8A",
+  rope: ["#D9C79B", "#B79E62", "#FFF6DD"],
+  eyelet: ["#D2B26A", "#8E6F33", "#0F2A18"],
+  grain: "0 0 0 0 0.05  0 0 0 0 0.12  0 0 0 0 0.07  0 0 0 0.14 0",
+};
+const WHITE_BAG: BagPalette = {
+  front: ["#FFFFFF", "#F7F6F2", "#E6E3DC"],
+  hem: "#F1EFEA",
+  hemLine: "rgba(255,255,255,0.95)",
+  gusL: ["#D9D5CC", "#CBC6BC"],
+  gusR: ["#E4E0D8", "#D2CDC3"],
+  inside: ["#A9A398", "#6E685F"],
+  backwall: ["#E9E5DD", "#BDB7AC"],
+  word: "#111111",
+  sub: "#6A6A6A",
+  rope: ["#141414", "#4A4A4A", "#8A8A8A"],
+  eyelet: ["#C9C4BA", "#8F8A80", "#1A1A1A"],
+  grain: "0 0 0 0 0.35  0 0 0 0 0.32  0 0 0 0 0.28  0 0 0 0.09 0",
+};
+
+const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * Picks the bag for whatever it will stand on: the green bag if anything light is under its
+ * box (a white panel, a product photo, a light page), the white bag only when it's all dark.
+ */
+function bagPalette(box: { left: number; top: number; width: number; height: number }): BagPalette {
+  const points = [
+    [0.3, 0.45],
+    [0.7, 0.45],
+    [0.5, 0.75],
+    [0.3, 0.95],
+    [0.7, 0.95],
+  ].map(([fx, fy]) => [box.left + box.width * fx, box.top + box.height * fy]);
+
+  const lightAt = (x: number, y: number): boolean | null => {
+    for (const node of document.elementsFromPoint(x, y)) {
+      if (node instanceof HTMLImageElement || node instanceof HTMLVideoElement) return true; // photos are light
+      const bg = getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number);
+      if (bg && bg.length >= 3 && (bg[3] ?? 1) > 0.5) return luminance(bg[0], bg[1], bg[2]) > 150;
+    }
+    return null;
+  };
+  const verdicts = points.map(([x, y]) => lightAt(x, y));
+  if (verdicts.some((v) => v === true)) return GREEN_BAG;
+  if (verdicts.some((v) => v === false)) return WHITE_BAG;
+
+  // Nothing solid under it (a gradient page or the 3D rail): go by the theme. Dark themes
+  // have a light text colour (--c-ink, "r g b").
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--c-ink").trim().split(/[\s,]+/).map(Number);
+  const darkTheme = ink.length >= 3 && ink.every((v) => Number.isFinite(v)) && luminance(ink[0], ink[1], ink[2]) > 140;
+  return darkTheme ? WHITE_BAG : GREEN_BAG;
+}
+
+function rope(d: string, p: BagPalette) {
   // Twisted cord: dark core, lighter twist marks, a soft highlight.
   return `
-    <path d="${d}" stroke="#141414" stroke-width="4.2" stroke-linecap="round" fill="none"/>
-    <path d="${d}" stroke="#4A4A4A" stroke-width="4.2" stroke-dasharray="1.6 2.6" stroke-linecap="butt" fill="none"/>
-    <path d="${d}" stroke="#8A8A8A" stroke-width="0.9" stroke-dasharray="1 3.2" stroke-linecap="round" fill="none" transform="translate(-0.6 -0.6)" opacity="0.8"/>`;
+    <path d="${d}" stroke="${p.rope[0]}" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+    <path d="${d}" stroke="${p.rope[1]}" stroke-width="4.2" stroke-dasharray="1.6 2.6" stroke-linecap="butt" fill="none"/>
+    <path d="${d}" stroke="${p.rope[2]}" stroke-width="0.9" stroke-dasharray="1 3.2" stroke-linecap="round" fill="none" transform="translate(-0.6 -0.6)" opacity="0.8"/>`;
 }
 
-function eyelet(x: number, y: number) {
+function eyelet(x: number, y: number, p: BagPalette) {
   return `
-    <circle cx="${x}" cy="${y}" r="3.4" fill="#C9C4BA"/>
-    <circle cx="${x}" cy="${y}" r="3.4" fill="none" stroke="#8F8A80" stroke-width="0.8"/>
-    <circle cx="${x}" cy="${y}" r="1.9" fill="#1A1A1A"/>`;
+    <circle cx="${x}" cy="${y}" r="3.4" fill="${p.eyelet[0]}"/>
+    <circle cx="${x}" cy="${y}" r="3.4" fill="none" stroke="${p.eyelet[1]}" stroke-width="0.8"/>
+    <circle cx="${x}" cy="${y}" r="1.9" fill="${p.eyelet[2]}"/>`;
 }
 
-function bagBackSvg(id: string) {
+function bagBackSvg(id: string, p: BagPalette) {
   return `<svg viewBox="0 0 ${VB_W} ${VB_H}" width="100%" height="100%" style="display:block;overflow:visible" aria-hidden="true">
     <defs>
       <radialGradient id="${id}-shadow" cx="50%" cy="50%" r="50%">
@@ -123,12 +212,12 @@ function bagBackSvg(id: string) {
         <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
       </radialGradient>
       <linearGradient id="${id}-inside" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#A9A398"/>
-        <stop offset="100%" stop-color="#6E685F"/>
+        <stop offset="0%" stop-color="${p.inside[0]}"/>
+        <stop offset="100%" stop-color="${p.inside[1]}"/>
       </linearGradient>
       <linearGradient id="${id}-backwall" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#E9E5DD"/>
-        <stop offset="100%" stop-color="#BDB7AC"/>
+        <stop offset="0%" stop-color="${p.backwall[0]}"/>
+        <stop offset="100%" stop-color="${p.backwall[1]}"/>
       </linearGradient>
     </defs>
     <!-- contact shadow on the ground -->
@@ -138,18 +227,18 @@ function bagBackSvg(id: string) {
     <!-- inner face of the back wall, catching light at its rim -->
     <path d="M52 58 L182 58 L180 66 L54 66 Z" fill="url(#${id}-backwall)"/>
     <!-- far handle, knotted through the back wall -->
-    ${rope("M94 63 C92 14 150 12 154 63")}
-    ${eyelet(94, 63)}${eyelet(154, 63)}
+    ${rope("M94 63 C92 14 150 12 154 63", p)}
+    ${eyelet(94, 63, p)}${eyelet(154, 63, p)}
   </svg>`;
 }
 
-function bagFrontSvg(id: string, word: string, sub: string) {
+function bagFrontSvg(id: string, word: string, sub: string, p: BagPalette) {
   return `<svg viewBox="0 0 ${VB_W} ${VB_H}" width="100%" height="100%" style="display:block;overflow:visible" aria-hidden="true">
     <defs>
       <linearGradient id="${id}-front" x1="0" y1="0" x2="1" y2="0.25">
-        <stop offset="0%" stop-color="#FFFFFF"/>
-        <stop offset="55%" stop-color="#F7F6F2"/>
-        <stop offset="100%" stop-color="#E6E3DC"/>
+        <stop offset="0%" stop-color="${p.front[0]}"/>
+        <stop offset="55%" stop-color="${p.front[1]}"/>
+        <stop offset="100%" stop-color="${p.front[2]}"/>
       </linearGradient>
       <linearGradient id="${id}-fade" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="rgba(0,0,0,0)"/>
@@ -157,16 +246,16 @@ function bagFrontSvg(id: string, word: string, sub: string) {
         <stop offset="100%" stop-color="rgba(60,50,40,0.12)"/>
       </linearGradient>
       <linearGradient id="${id}-gusL" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#D9D5CC"/>
-        <stop offset="100%" stop-color="#CBC6BC"/>
+        <stop offset="0%" stop-color="${p.gusL[0]}"/>
+        <stop offset="100%" stop-color="${p.gusL[1]}"/>
       </linearGradient>
       <linearGradient id="${id}-gusR" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#E4E0D8"/>
-        <stop offset="100%" stop-color="#D2CDC3"/>
+        <stop offset="0%" stop-color="${p.gusR[0]}"/>
+        <stop offset="100%" stop-color="${p.gusR[1]}"/>
       </linearGradient>
       <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
         <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
-        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.32  0 0 0 0 0.28  0 0 0 0.09 0"/>
+        <feColorMatrix in="n" type="matrix" values="${p.grain}"/>
         <feComposite in2="SourceGraphic" operator="in"/>
       </filter>
     </defs>
@@ -183,9 +272,9 @@ function bagFrontSvg(id: string, word: string, sub: string) {
     <path d="M${FRONT.left} ${FRONT.top} H${FRONT.right} V${FRONT.bottom} H${FRONT.left} Z" fill="#FFFFFF" filter="url(#${id}-grain)"/>
     <path d="M${FRONT.left} ${FRONT.top} H${FRONT.right} V${FRONT.bottom} H${FRONT.left} Z" fill="url(#${id}-fade)"/>
     <!-- folded top hem -->
-    <path d="M20 70 H150 V84 H20 Z" fill="#F1EFEA"/>
+    <path d="M20 70 H150 V84 H20 Z" fill="${p.hem}"/>
     <path d="M20 84 H150" stroke="rgba(0,0,0,0.07)" stroke-width="0.9"/>
-    <path d="M20 70.6 H150" stroke="rgba(255,255,255,0.95)" stroke-width="1.2"/>
+    <path d="M20 70.6 H150" stroke="${p.hemLine}" stroke-width="1.2"/>
     <!-- base fold -->
     <path d="M20 236 H150" stroke="rgba(0,0,0,0.05)" stroke-width="0.8"/>
     <!-- edges -->
@@ -193,14 +282,14 @@ function bagFrontSvg(id: string, word: string, sub: string) {
     <path d="M150 70 V250" stroke="rgba(0,0,0,0.14)" stroke-width="0.9"/>
 
     <!-- wordmark -->
-    <text x="85" y="166" text-anchor="middle" fill="#111111"
+    <text x="85" y="166" text-anchor="middle" fill="${p.word}"
       style="font-family: var(--font-cormorant), 'Times New Roman', Georgia, serif; font-weight: 700; font-size: 25px; letter-spacing: 3px">${word}</text>
-    <text x="85" y="182" text-anchor="middle" fill="#6A6A6A"
+    <text x="85" y="182" text-anchor="middle" fill="${p.sub}"
       style="font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif; font-weight: 600; font-size: 6.4px; letter-spacing: 2.6px">${sub}</text>
 
     <!-- near handle -->
-    ${rope("M52 78 C50 20 118 18 120 78")}
-    ${eyelet(52, 78)}${eyelet(120, 78)}
+    ${rope("M52 78 C50 20 118 18 120 78", p)}
+    ${eyelet(52, 78, p)}${eyelet(120, 78, p)}
   </svg>`;
 }
 
@@ -271,8 +360,9 @@ export function playAddToBag(opts: AddToBagOptions = {}) {
   );
 
   const id = `lyb${++bagSeq}`;
+  const palette = bagPalette({ left, top, width: W, height: H });
   const back = el("div", { position: "absolute", inset: "0" }, group);
-  back.innerHTML = bagBackSvg(id);
+  back.innerHTML = bagBackSvg(id, palette);
 
   /* The products: inside the front panel's width, fanned a little so several peek out */
   const products = items.map((item, i) => {
@@ -311,7 +401,7 @@ export function playAddToBag(opts: AddToBagOptions = {}) {
   });
 
   const front = el("div", { position: "absolute", inset: "0" }, group);
-  front.innerHTML = bagFrontSvg(id, "LYRISH", n > 1 ? `${n} PIECES ADDED` : "ADDED TO BAG");
+  front.innerHTML = bagFrontSvg(id, "LYRISH", n > 1 ? `${n} PIECES ADDED` : "ADDED TO BAG", palette);
 
   document.body.appendChild(overlay);
 
@@ -372,29 +462,58 @@ export function playAddToBag(opts: AddToBagOptions = {}) {
       ).finished;
     })
     .then(() => {
-      /* 4. Lifted by its handles off to the Bag button (or, calmly, just fade where it is) */
-      if (calm) {
-        return group.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 420, fill: "forwards" }).finished;
-      }
+      /* 4. Lifted by its handles off to the Bag button (calmly: a straight glide, no swing) */
       const t = target ? visibleRect(target) : null;
-      const cx = left + frontL + frontW / 2;
-      const cy = top + H / 2;
-      const dx = t ? t.left + t.width / 2 - cx : 0;
-      const dy = t ? t.top + t.height / 2 - cy : -innerHeight * 0.4;
-      const end = t ? Math.max(0.1, (t.height / H) * 0.9) : 0.4;
-      group.style.transformOrigin = "50% 20%"; // swings from the handles
-      return group.animate(
-        [
-          { transform: "translate(0, 0) scale(1) rotate(0deg)", opacity: 1 },
-          { transform: "translate(0, -14px) scale(1) rotate(3deg)", opacity: 1, offset: 0.18 },
-          { transform: `translate(${dx * 0.35}px, ${Math.min(dy * 0.35, 0) - 60}px) scale(0.75) rotate(-8deg)`, opacity: 1, offset: 0.45 },
-          { transform: `translate(${dx}px, ${dy}px) scale(${end}) rotate(0deg)`, opacity: 0.2 },
-        ],
-        { duration: 820, delay: 160, easing: "cubic-bezier(0.5, 0.05, 0.4, 1)", fill: "forwards" }
-      ).finished;
+      // The bag hangs from its handles (transform origin), and that point travels to the button.
+      group.style.transformOrigin = "50% 20%";
+      const ox = left + W / 2;
+      const oy = top + H * 0.2;
+      const dx = t ? t.left + t.width / 2 - ox : 0;
+      const dy = t ? t.top + t.height / 2 - oy : -innerHeight * 0.45;
+      const end = t ? Math.max(0.14, (t.height * 1.15) / H) : 0.4; // about the button's height on arrival
+
+      if (calm) {
+        // Reduced motion (e.g. Windows "Animation effects" off): still goes to the Bag button,
+        // but in a straight line, with no swinging, spinning or bouncing.
+        return group.animate(
+          [
+            { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+            { transform: `translate(${dx}px, ${dy}px) scale(${end.toFixed(3)})`, opacity: 1, offset: 0.85 },
+            { transform: `translate(${dx}px, ${dy}px) scale(${(end * 0.5).toFixed(3)})`, opacity: 0 },
+          ],
+          { duration: 900, delay: 300, easing: "ease-in-out", fill: "forwards" }
+        ).finished;
+      }
+
+      // A smooth arc that rises above both ends (a quadratic curve), sampled into keyframes.
+      const lift = -18;
+      const cx = dx * 0.3;
+      const cyCtl = Math.min(dy, 0) - Math.min(160, innerHeight * 0.18);
+      const ease = (s: number) => (s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2);
+      const frames: Keyframe[] = [
+        { transform: "translate(0px, 0px) scale(1) rotate(0deg)", opacity: 1, offset: 0 },
+        { transform: `translate(0px, ${lift}px) scale(1.04) rotate(4deg)`, opacity: 1, offset: 0.14 },
+      ];
+      const STEPS = 12;
+      for (let i = 1; i <= STEPS; i++) {
+        const s = ease(i / STEPS);
+        const u = 1 - s;
+        const x = 2 * u * s * cx + s * s * dx;
+        const y = u * u * lift + 2 * u * s * cyCtl + s * s * dy;
+        const scale = 1.04 + (end - 1.04) * s;
+        const swing = -10 * Math.sin(s * Math.PI) * (1 - s * 0.4); // sways as it's carried
+        frames.push({
+          transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)}) rotate(${swing.toFixed(2)}deg)`,
+          opacity: 1,
+          offset: 0.14 + 0.72 * (i / STEPS),
+        });
+      }
+      // Drops into the button.
+      frames.push({ transform: `translate(${dx}px, ${dy + 6}px) scale(${(end * 0.35).toFixed(3)}) rotate(0deg)`, opacity: 0, offset: 1 });
+      return group.animate(frames, { duration: 1300, delay: 120, easing: "linear", fill: "forwards" }).finished;
     })
     .then(() => {
-      pulse(target);
+      pulse(target, calm);
       finish();
     })
     .catch(finish);

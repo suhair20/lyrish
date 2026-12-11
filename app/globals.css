@@ -1296,18 +1296,18 @@ html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"
 .lyrish-intro {
   background: #fbf8f1;
   /* Safety net for when scripts never start: the intro still gets out of the way. */
-  animation: il-auto-out 0.5s ease 5s forwards;
+  animation: il-auto-out 0.8s ease 5s forwards;
 }
 /* Scripts are running: IntroPage controls when the intro leaves. */
 .lyrish-intro.il-live:not(.lyrish-intro-leaving) {
   animation: none;
 }
-/* Ending: the ivory dissolves while the leaf drifts up, grows a touch and softens away. */
+/* Ending: the leaf and logo fade out, then the ivory fades away into the homepage. */
 .lyrish-intro-leaving {
-  animation: il-dissolve 0.65s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: il-dissolve 0.9s ease-in-out forwards;
 }
 .lyrish-intro-leaving .il-stage {
-  animation: il-stage-out 0.65s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: il-stage-out 0.6s ease-in-out forwards;
 }
 .lyrish-intro-leaving .il-skip {
   opacity: 0;
@@ -1363,6 +1363,10 @@ html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"
 }
 .il-skip {
   animation: il-fade 0.4s ease-out 0.3s both;
+}
+/* The Lyrish wordmark fades in under the leaf as it opens. */
+.il-logo {
+  animation: il-fade 1s ease-in-out 0.7s both;
 }
 
 @keyframes il-draw {
@@ -1445,8 +1449,7 @@ html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"
 }
 @keyframes il-stage-out {
   to {
-    transform: translateY(-18px) scale(1.06);
-    filter: blur(6px);
+    opacity: 0;
   }
 }
 @keyframes il-auto-out {
@@ -1458,7 +1461,7 @@ html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"
 
 /* Reduced motion: the light SVG fallback shows its finished leaf without growing or floating. */
 @media (prefers-reduced-motion: reduce) {
-  .lyrish-intro :is(.il-stem, .il-midrib, .il-vein, .il-sway, .il-grow, .il-half-right, .il-float) {
+  .lyrish-intro :is(.il-stem, .il-midrib, .il-vein, .il-sway, .il-grow, .il-half-right, .il-float, .il-logo) {
     animation: none !important;
   }
 }

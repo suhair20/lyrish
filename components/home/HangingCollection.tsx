@@ -4,11 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import type { Product } from "@/lib/types";
-import {
-  DEFAULT_HANGING_PIECES,
-  type HangingPiece,
-  type KurtiVariant,
-} from "@/components/home/hanging/kurtiData";
+import { type KurtiVariant } from "@/components/home/hanging/kurtiData";
 import RailGarment, {
   STAGE_BG,
   formatPrice,
@@ -21,12 +17,11 @@ import { dressSpecFor, dressSvg } from "@/components/home/hanging/dressArt";
 import { KURTI_PALETTES } from "@/components/home/hanging/kurtiData";
 import type { RailScene, SceneItem } from "@/components/home/hanging/railScene";
 import { whenIntroDone } from "@/lib/intro";
+import { startWorkers, warmPhotos } from "@/components/home/hanging/railPrep";
 
-export type { HangingPiece };
-export { DEFAULT_HANGING_PIECES };
 
 type Props = {
-  /** Real products to hang. With none, illustrated showcase pieces hang instead. */
+  /** The products to hang (only real products: no showcase pieces). */
   products?: Product[];
   loading?: boolean;
   /** Top-of-page banner: fills the first screen and uses the page's h1. */
@@ -55,11 +50,15 @@ const HOOK_Y = 0.03;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Same-origin, resized copy of a photo, so the 3D scene can read its pixels. */
+/**
+ * Same-origin copy of a photo, so the 3D scene can read its pixels. Next's image service keeps
+ * a ready copy of each one (fast), never enlarges, and keeps a PNG's transparency; quality 90
+ * so colours and embroidery stay true. (Lossless PNG would be ~1.7 MB a photo: too heavy.)
+ */
 const sceneImageUrl = (src: string) =>
   src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/media/")
     ? src
-    : `/_next/image?url=${encodeURIComponent(src)}&w=1200&q=85`;
+    : `/_next/image?url=${encodeURIComponent(src)}&w=1200&q=90`;
 
 function hasWebGL() {
   try {
@@ -101,17 +100,6 @@ function productsToItems(products: Product[]): RailItem[] {
   }));
 }
 
-function piecesToItems(pieces: HangingPiece[]): RailItem[] {
-  return pieces.map((p) => ({
-    id: p.id,
-    name: p.name,
-    images: [],
-    variant: p.variant,
-    drop: p.drop,
-    href: p.href,
-  }));
-}
-
 function metricsFor(width: number, height: number, hero: boolean) {
   let itemW = width < 640 ? 150 : width < 1024 ? 185 : 210;
   // Never shrink below this, even on short screens: the garments are the point.
@@ -146,15 +134,7 @@ export default function HangingCollection({
   ctaHref = "/shop",
   hero = false,
 }: Props) {
-  const items = useMemo<RailItem[]>(
-    () =>
-      products.length
-        ? productsToItems(products)
-        : loading
-          ? []
-          : piecesToItems(DEFAULT_HANGING_PIECES),
-    [products, loading]
-  );
+  const items = useMemo<RailItem[]>(() => productsToItems(products), [products]);
   const count = items.length;
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -183,6 +163,8 @@ export default function HangingCollection({
   const [railPhoto, setRailPhoto] = useState<{ index: number; photo: number } | null>(null);
   const shownPhoto = selected !== null && railPhoto?.index === selected ? railPhoto.photo : 0;
   const swapped = useRef<Set<number>>(new Set());
+  /** What the 3D rail last hung, so the same line-up isn't built twice. */
+  const hungKey = useRef<{ scene: RailScene | null; key: string }>({ scene: null, key: "" });
 
   const m = metricsFor(width, height, hero);
   const use3d = sceneReady && !sceneFailed;
@@ -464,6 +446,33 @@ export default function HangingCollection({
 
   /* ── 3D scene ────────────────────────────────────────────────────── */
 
+  // Cut the photos out in a background worker as soon as the products arrive, while the intro
+  // is still playing (it doesn't touch the main thread, so the intro stays smooth). When the
+  // intro ends, the rail picks them up ready-made instead of making the visitor wait.
+  useEffect(() => {
+    if (!count || !hasWebGL()) return;
+    // The middle pieces first (they hang in view first, and the rail shows as soon as one is
+    // up), the back photos last (they are only needed when a piece is turned round).
+    const centre = Math.max(0, Math.floor((count - 1) / 2));
+    const byDistance = items
+      .map((item, i) => ({ item, d: Math.abs(i - centre) }))
+      .sort((a, b) => a.d - b.d)
+      .map((e) => e.item);
+    const urls = [
+      ...byDistance.flatMap((item) => (item.images[0] ? [sceneImageUrl(item.images[0])] : [])),
+      ...byDistance.flatMap((item) => {
+        const back = viewsOf(item).back;
+        return back ? [back] : [];
+      }),
+    ];
+    if (urls.length) warmPhotos(urls);
+  }, [items, count]);
+
+  // The workers load while the product list is still on its way, so they are ready for it.
+  useEffect(() => {
+    if (hasWebGL()) startWorkers();
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !hasWebGL()) {
@@ -476,7 +485,9 @@ export default function HangingCollection({
     whenIntroDone()
       .then(() => {
         if (cancelled) throw new Error("cancelled");
-        due = window.setTimeout(() => setFallbackDue(true), 1500);
+        // The flat rail is only for when 3D can't run at all. Showing it while 3D is merely slow
+        // flashed the flat photos first and then swapped them for the 3D ones.
+        due = window.setTimeout(() => setFallbackDue(true), 10000);
         return import("@/components/home/hanging/railScene");
       })
       .then(({ createRailScene }) => {
@@ -532,6 +543,9 @@ export default function HangingCollection({
             label: item.price !== undefined ? formatPrice(item.price) : "New",
           }
     );
+    const key = JSON.stringify(sceneItems.map((s) => [s.id, s.image ?? "", s.label, s.views?.back ?? ""]));
+    if (hungKey.current.scene === scene && hungKey.current.key === key) return;
+    hungKey.current = { scene, key };
     scene.setItems(sceneItems);
   }, [items, count, sceneMounted]);
 
@@ -653,6 +667,20 @@ export default function HangingCollection({
           className="absolute inset-0 h-full w-full transition-opacity duration-700"
           style={{ opacity: use3d ? 1 : 0 }}
         />
+
+        {/* Until the first piece is hung: the empty rope, waiting (not a loading message). The
+            3D rail fades in over it, and the pieces drop onto it one by one. */}
+        {!use3d && !showDom && (loading || count > 0) && (
+          <div className="pointer-events-none absolute inset-0 animate-pulse opacity-60">
+            {/* Placed about where the 3D rope hangs, so the hand-over is smooth. */}
+            <Rope width={width} top={Math.round(stageH * 0.12)} sag={Math.round(m.sag * 0.45)} />
+          </div>
+        )}
+        {!use3d && !loading && count === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="text-sm text-titanium-muted">New pieces are on their way.</span>
+          </div>
+        )}
 
         {use3d && (
           <ul className="sr-only">

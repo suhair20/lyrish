@@ -138,34 +138,3 @@ export const KURTI_CUT: Record<
   champagne: { neck: "scallop", sleeve: "bell", hem: "aline", embroidery: "pearls" },
 };
 
-export const DEFAULT_HANGING_PIECES: HangingPiece[] = [
-  { id: "ivory", name: "Ivory Zari Kurti", href: "/shop", variant: "ivory", drop: 6 },
-  { id: "beige", name: "Beige Chikankari Kurti", href: "/shop", variant: "beige", drop: 18 },
-  { id: "rose", name: "Dusty Rose Flare Kurti", href: "/shop", variant: "rose", drop: 2 },
-  { id: "maroon", name: "Maroon Panel Kurti", href: "/shop", variant: "maroon", drop: 14 },
-  { id: "chocolate", name: "Cocoa Blockprint Kurti", href: "/shop", variant: "chocolate", drop: 8 },
-  {
-    id: "sage",
-    name: "Sage Leaf Kurti",
-    href: "/shop",
-    variant: "sage",
-    drop: 20,
-    hideOnTablet: true,
-  },
-  {
-    id: "black",
-    name: "Noir Gota Kurti",
-    href: "/shop",
-    variant: "black",
-    drop: 4,
-    hideOnTablet: true,
-  },
-  {
-    id: "champagne",
-    name: "Champagne Scallop Kurti",
-    href: "/shop",
-    variant: "champagne",
-    drop: 12,
-    hideOnTablet: true,
-  },
-];

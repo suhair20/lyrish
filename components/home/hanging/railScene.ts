@@ -22,6 +22,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { GRID_X, prepare, photoPixels, preparedPhoto, type AnyCanvas, type Prepared } from "./railPrep";
 
 export type SceneItem = {
   id: string;
@@ -81,7 +82,6 @@ const FACE_FORWARD = 0.32;
 const SIDE_YAW = 1.4; // radians a piece is turned away when not in focus
 const GARMENT_TOP = -0.115; // below the rope, where the shoulders sit on the hanger
 const FOV = 22;
-const GRID_X = 51; // columns of the garment mesh
 /** Every garment's shoulders are made this wide, so hangers match and lengths stay true. */
 const SHOULDER_W = 0.6;
 const MIN_LEN = 1.6; // garment length limits, so an odd photo can't hang tiny or huge
@@ -98,7 +98,6 @@ const FOLD_DEPTH = 0.016;
 const FOLDS_PER_UNIT = 4.2;
 const SEAM_GAP = 0.0015; // keeps the front and back halves apart where they meet
 const SEL_Z = 0.55; // how far the selected piece comes towards the camera
-const MAX_TEX_H = 1600; // the spotlit piece fills most of the stage, so keep it sharp
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -118,23 +117,6 @@ function spring(s: { x: number; v: number }, target: number, omega: number, dt: 
 }
 
 /* ── Image preparation ───────────────────────────────────────────── */
-
-type Prepared = {
-  canvas: HTMLCanvasElement;
-  /** Height when the width is 1. */
-  aspect: number;
-  /** Coarse inside/outside grid (row 0 at the top), used for the body's depth and for picking. */
-  gx: number;
-  gy: number;
-  inside: Uint8Array;
-  /** Outermost inside column of each grid row, or -1 for an empty row. */
-  rowLo: Int16Array;
-  rowHi: Int16Array;
-  /** Width across the shoulders (just below the top), as a fraction of the garment's width. */
-  shoulder: number;
-  /** A lifestyle photo that could not be cut out: hangs as a thin printed panel. */
-  panel: boolean;
-};
 
 /** Depth of a garment, row by row, read from a side photo's silhouette. */
 type SideProfile = {
@@ -161,6 +143,35 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * Lets the browser handle clicks, scrolling and a frame before the next heavy step, so
+ * preparing the photos never freezes the page (each step is tens of milliseconds).
+ */
+function breathe(): Promise<void> {
+  // After the next frame is drawn (so a piece just hung shows up straight away), then a task
+  // break so clicks and React get their turn. scheduler.yield() is not used: it resumes ahead
+  // of rendering, which kept the rail hidden until every piece was done. A hidden tab has no
+  // frames, so a timer stands in.
+  return new Promise((resolve) => {
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      setTimeout(resolve, 0);
+    };
+    requestAnimationFrame(go);
+    setTimeout(go, 100);
+  });
+}
+
+/** Waits for a quiet moment (no input, nothing animating heavily), at most `timeout` ms. */
+function whenIdle(timeout = 1500): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout });
+    else setTimeout(resolve, 60);
+  });
+}
+
 async function loadSvg(markup: string): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" }));
   try {
@@ -169,219 +180,6 @@ async function loadSvg(markup: string): Promise<HTMLImageElement> {
     // The decoded image keeps its pixels.
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
-}
-
-/**
- * Flood-fills a plain studio background (whatever colour the corners are) to transparent.
- * Returns false, changing nothing, when the photo has no such background (a lifestyle shot):
- * cutting those up leaves ragged holes, so they hang as a printed panel instead.
- */
-function keyBackground(px: Uint8ClampedArray, w: number, h: number): boolean {
-  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
-  let r = 0,
-    g = 0,
-    b = 0;
-  for (const c of corners) {
-    r += px[c * 4];
-    g += px[c * 4 + 1];
-    b += px[c * 4 + 2];
-  }
-  r /= 4;
-  g /= 4;
-  b /= 4;
-  const tol = 38 * 38;
-  const matches = (i: number) => {
-    const dr = px[i * 4] - r;
-    const dg = px[i * 4 + 1] - g;
-    const db = px[i * 4 + 2] - b;
-    return dr * dr + dg * dg + db * db < tol;
-  };
-
-  // A studio backdrop: all four corners agree, and most of the border is backdrop.
-  if (!corners.every(matches)) return false;
-  let onBorder = 0;
-  let borderTotal = 0;
-  for (let x = 0; x < w; x += 2) {
-    onBorder += +matches(x) + +matches((h - 1) * w + x);
-    borderTotal += 2;
-  }
-  for (let y = 0; y < h; y += 2) {
-    onBorder += +matches(y * w) + +matches(y * w + w - 1);
-    borderTotal += 2;
-  }
-  if (onBorder / borderTotal < 0.7) return false;
-
-  const removed = new Uint8Array(w * h);
-  const stack = new Int32Array(w * h);
-  let top = 0;
-  const seed = (i: number) => {
-    if (!removed[i] && matches(i)) {
-      removed[i] = 1;
-      stack[top++] = i;
-    }
-  };
-  for (let x = 0; x < w; x++) {
-    seed(x);
-    seed((h - 1) * w + x);
-  }
-  for (let y = 0; y < h; y++) {
-    seed(y * w);
-    seed(y * w + w - 1);
-  }
-  let removedCount = top;
-  while (top > 0) {
-    const i = stack[--top];
-    const x = i % w;
-    const before = top;
-    if (x > 0) seed(i - 1);
-    if (x < w - 1) seed(i + 1);
-    if (i >= w) seed(i - w);
-    if (i < w * (h - 1)) seed(i + w);
-    removedCount += top - before;
-  }
-  // Too little left, or too little removed: not a clean cut-out.
-  const share = removedCount / (w * h);
-  if (share < 0.12 || share > 0.92) return false;
-  // A clean cut-out stands free: what is left must not run into the sides or the top (apart
-  // from a hanger hook in the middle of the top). If it does, the "background" was a room
-  // (furniture, a doorway, patches of sunlight) and cutting it would leave a torn shape.
-  let stuck = 0;
-  let edge = 0;
-  for (let y = 0; y < h; y += 2) {
-    stuck += +!removed[y * w] + +!removed[y * w + w - 1];
-    edge += 2;
-  }
-  for (let x = 0; x < w; x += 2) {
-    if (x > w * 0.3 && x < w * 0.7) continue;
-    stuck += +!removed[x];
-    edge += 1;
-  }
-  if (stuck / edge > 0.04) return false;
-
-  for (let i = 0; i < w * h; i++) {
-    if (removed[i]) {
-      px[i * 4 + 3] = 0;
-      continue;
-    }
-    // Soften the cut edge a little.
-    const x = i % w;
-    const edge =
-      (x > 0 && removed[i - 1]) ||
-      (x < w - 1 && removed[i + 1]) ||
-      (i >= w && removed[i - w]) ||
-      (i < w * (h - 1) && removed[i + w]);
-    if (edge) px[i * 4 + 3] = Math.min(px[i * 4 + 3], 150);
-  }
-  return true;
-}
-
-function prepare(img: HTMLImageElement): Prepared {
-  const nw = img.naturalWidth || 400;
-  const nh = img.naturalHeight || 1060;
-  const s = Math.min(1, MAX_TEX_H / nh, 1200 / nw);
-  const w = Math.max(2, Math.round(nw * s));
-  const h = Math.max(2, Math.round(nh * s));
-
-  const src = document.createElement("canvas");
-  src.width = w;
-  src.height = h;
-  const ctx = src.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0, w, h);
-  const data = ctx.getImageData(0, 0, w, h);
-  const px = data.data;
-
-  const cornerAlpha = Math.min(px[3], px[(w - 1) * 4 + 3], px[(h - 1) * w * 4 + 3], px[(h * w - 1) * 4 + 3]);
-  // Already transparent (PNG cut-out), keyed here, or a lifestyle photo hung as a panel.
-  const panel = cornerAlpha > 250 && !keyBackground(px, w, h);
-
-  // Crop to what is left.
-  const rowMin = new Int32Array(h).fill(w);
-  const rowMax = new Int32Array(h).fill(-1);
-  let x0 = w,
-    y0 = h,
-    x1 = -1,
-    y1 = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (px[(y * w + x) * 4 + 3] > 24) {
-        if (x < rowMin[y]) rowMin[y] = x;
-        rowMax[y] = x;
-        if (y < y0) y0 = y;
-        y1 = y;
-      }
-    }
-  }
-  if (y1 < y0) {
-    x0 = 0;
-    y0 = 0;
-    x1 = w - 1;
-    y1 = h - 1;
-  } else {
-    // A hanger hook photographed above the shoulders is a narrow strip at the top: drop it,
-    // the rail has its own hanger.
-    let widest = 0;
-    for (let y = y0; y <= y1; y++) widest = Math.max(widest, rowMax[y] - rowMin[y] + 1);
-    if (!panel) {
-      const limit = y0 + Math.round((y1 - y0) * 0.18);
-      let y = y0;
-      while (y < limit && rowMax[y] - rowMin[y] + 1 < widest * 0.2) y++;
-      if (y < limit) {
-        for (let k = y0; k < y; k++) for (let x = 0; x < w; x++) px[(k * w + x) * 4 + 3] = 0;
-        y0 = y;
-      }
-    }
-    for (let y = y0; y <= y1; y++) {
-      if (rowMax[y] < 0) continue;
-      x0 = Math.min(x0, rowMin[y]);
-      x1 = Math.max(x1, rowMax[y]);
-    }
-  }
-  ctx.putImageData(data, 0, 0);
-  const cw = x1 - x0 + 1;
-  const ch = y1 - y0 + 1;
-  const out = document.createElement("canvas");
-  out.width = cw;
-  out.height = ch;
-  const octx = out.getContext("2d", { willReadFrequently: true })!; // read back for the texture
-  if (panel) {
-    octx.beginPath();
-    octx.roundRect(0, 0, cw, ch, cw * 0.025);
-    octx.clip();
-  }
-  octx.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
-
-  // Coarse silhouette grid.
-  const aspect = ch / cw;
-  const gx = GRID_X;
-  const gy = clamp(Math.round((gx - 1) * aspect) + 1, 2, 140);
-  const inside = new Uint8Array(gx * gy);
-  const rowLo = new Int16Array(gy).fill(-1);
-  const rowHi = new Int16Array(gy).fill(-1);
-  for (let r = 0; r < gy; r++) {
-    for (let c = 0; c < gx; c++) {
-      const sx = x0 + Math.round((c / (gx - 1)) * (cw - 1));
-      const sy = y0 + Math.round((r / (gy - 1)) * (ch - 1));
-      const on = px[(sy * w + sx) * 4 + 3] > 110 && c > 0 && c < gx - 1 && r < gy - 1;
-      if (!on) continue;
-      inside[r * gx + c] = 1;
-      if (rowLo[r] < 0) rowLo[r] = c;
-      rowHi[r] = c;
-    }
-  }
-
-  // Shoulder width: measured in full-resolution rows a little below the top (the grid is too
-  // coarse), widest of a few rows so a neckline doesn't count.
-  let shoulder = 0.7;
-  if (!panel) {
-    let best = 0;
-    for (let f = 0.03; f <= 0.061; f += 0.01) {
-      const y = y0 + Math.round(ch * f);
-      if (rowMax[y] >= 0) best = Math.max(best, (rowMax[y] - rowMin[y] + 1) / cw);
-    }
-    if (best > 0) shoulder = best;
-  }
-
-  return { canvas: out, aspect, gx, gy, inside, rowLo, rowHi, shoulder, panel };
 }
 
 /** Garment widths per world unit: shoulders hang SHOULDER_W wide, lengths kept within limits. */
@@ -623,11 +421,21 @@ function ropeTexture() {
   return t;
 }
 
-function tagTexture(label: string, dark: boolean) {
+/** Price tag size and where it hangs (its bottom-left corner), in garment units. */
+const TAG_W = 0.19;
+const TAG_H = 0.083;
+const TAG_LEFT = 0.07 - TAG_W / 2;
+const TAG_BOTTOM = 0.13 - TAG_H / 2;
+
+/** Price tag artwork, drawn at TAG_RES times its base size so it stays crisp up close. */
+const TAG_RES = 4;
+function tagTexture(label: string, dark: boolean, maxAnisotropy: number) {
+  const k = TAG_RES;
   const c = document.createElement("canvas");
-  c.width = 192;
-  c.height = 84;
+  c.width = 192 * k;
+  c.height = 84 * k;
   const g = c.getContext("2d")!;
+  g.scale(k, k);
   g.fillStyle = dark ? "#151515" : "#FFFFFF";
   g.beginPath();
   g.roundRect(4, 4, 184, 76, 10);
@@ -639,7 +447,10 @@ function tagTexture(label: string, dark: boolean) {
   g.fillText(label, 96, 45, 170);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = Math.min(16, maxAnisotropy);
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
   return t;
 }
 
@@ -809,7 +620,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     8,
     false
   );
-  const tagGeo = new THREE.PlaneGeometry(0.19, 0.083);
+  const tagGeo = new THREE.PlaneGeometry(TAG_W, TAG_H);
   const stringGeo = new THREE.CylinderGeometry(0.0025, 0.0025, 0.07, 4);
   const stringMat = new THREE.MeshBasicMaterial({ color: 0x8a7a66 });
 
@@ -1021,53 +832,10 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
    * used at a distance) would mix that black into the dress's edge, drawing a dark outline.
    * Uploaded as raw pixels: a canvas would turn hidden colours back to black.
    */
-  function photoTexture(canvas: HTMLCanvasElement) {
+  function photoTexture(canvas: AnyCanvas, ready?: Uint8Array<ArrayBuffer>) {
     const w = canvas.width;
     const h = canvas.height;
-    const orig = canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
-
-    // Fill: average colour first, then ever finer blurred copies, then the photo on top.
-    // Shrinking on a canvas averages by coverage, so each copy carries the nearby cloth colour
-    // into the empty pixels around it.
-    const fill = document.createElement("canvas");
-    fill.width = w;
-    fill.height = h;
-    const f = fill.getContext("2d", { willReadFrequently: true })!;
-    f.imageSmoothingEnabled = true;
-    f.imageSmoothingQuality = "high";
-    const tiny = document.createElement("canvas");
-    for (let size = 1; size <= 512 && size < Math.max(w, h); size *= 2) {
-      const sw = Math.max(1, Math.round((w / Math.max(w, h)) * size));
-      const sh = Math.max(1, Math.round((h / Math.max(w, h)) * size));
-      tiny.width = sw;
-      tiny.height = sh;
-      const t = tiny.getContext("2d", { willReadFrequently: true })!;
-      t.imageSmoothingEnabled = true;
-      t.imageSmoothingQuality = "high";
-      t.drawImage(canvas, 0, 0, sw, sh);
-      if (size === 1) {
-        // Only the colour of the coarsest copy: it must cover everything.
-        const px = t.getImageData(0, 0, 1, 1).data;
-        f.fillStyle = `rgb(${px[0]},${px[1]},${px[2]})`;
-        f.fillRect(0, 0, w, h);
-      } else f.drawImage(tiny, 0, 0, w, h);
-    }
-    const filled = f.getImageData(0, 0, w, h).data;
-
-    // Hidden colours from the fill, everything visible from the photo; rows flipped for WebGL.
-    const data = new Uint8Array(w * h * 4);
-    for (let y = 0; y < h; y++) {
-      const src = y * w * 4;
-      const dst = (h - 1 - y) * w * 4;
-      for (let x = 0; x < w * 4; x += 4) {
-        const a = orig[src + x + 3];
-        const from = a > 8 ? orig : filled;
-        data[dst + x] = from[src + x];
-        data[dst + x + 1] = from[src + x + 1];
-        data[dst + x + 2] = from[src + x + 2];
-        data[dst + x + 3] = a;
-      }
-    }
+    const data = ready ?? photoPixels(canvas as Exclude<AnyCanvas, ImageBitmap>);
     const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -1089,10 +857,10 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     fitSide(left, level);
     fitSide(right, level);
     const geo = bodyGeometry(prep, depth, left, right);
-    const tex = photoTexture(prep.canvas);
+    const tex = photoTexture(prep.canvas, prep.pixels);
     const back = views.back && !prep.panel && !views.back.panel ? photoTexture(backCanvas(prep, views.back)) : null;
-    const sideL = left && views.left ? photoTexture(views.left.canvas) : null;
-    const sideR = right && views.right ? photoTexture(views.right.canvas) : null;
+    const sideL = left && views.left ? photoTexture(views.left.canvas, views.left.pixels) : null;
+    const sideR = right && views.right ? photoTexture(views.right.canvas, views.right.pixels) : null;
 
     for (const d of g.cloth) d.dispose();
     g.cloth = [geo, tex, back, sideL, sideR].filter((d): d is NonNullable<typeof d> => !!d);
@@ -1143,20 +911,27 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     const build = buildToken;
     const img = await loadImage(image).catch(() => null);
     if (!img || imageTokens.get(index) !== token || build !== buildToken) return;
+    await breathe();
+    if (imageTokens.get(index) !== token || build !== buildToken) return;
     let prep: Prepared;
     try {
       prep = prepare(img);
     } catch {
       return;
     }
+    await breathe();
+    if (imageTokens.get(index) !== token || build !== buildToken) return;
     const g = find();
     if (g) dress(g, prep, {});
   }
 
   async function loadPrepared(src?: string) {
     if (!src) return undefined;
+    const ready = await preparedPhoto(src, true);
+    if (ready) return ready;
     const img = await loadImage(src).catch(() => null);
     if (!img) return undefined;
+    await breathe();
     try {
       return prepare(img);
     } catch {
@@ -1172,22 +947,60 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     for (const g of garments) {
       const v = sceneItems[g.index]?.views;
       if (!v || !(v.back || v.left || v.right)) continue;
+      // Only when the visitor isn't busy, so opening or dragging a piece never waits on this.
+      await whenIdle();
+      if (token !== buildToken) return;
       const [back, left, right] = await Promise.all([loadPrepared(v.back), loadPrepared(v.left), loadPrepared(v.right)]);
+      if (token !== buildToken) return;
+      await whenIdle();
       if (token !== buildToken) return;
       g.views = { back, left, right };
       if (g.prep === g.main) dress(g, g.main, g.views);
     }
   }
 
-  async function buildGarment(item: SceneItem, index: number): Promise<Garment | null> {
+  /** Heavy work runs one piece at a time (downloads still run side by side). */
+  let heavyQueue: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = heavyQueue.then(work, work);
+    heavyQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  async function buildGarment(item: SceneItem, index: number, token: number): Promise<Garment | null> {
+    // Cut out in a background worker (usually already started while the intro played; if
+    // not, it starts now). Only without workers is it done here, on the main thread.
+    const ready = item.image ? await preparedPhoto(item.image, true) : null;
+    if (ready) {
+      return inTurn(async () => {
+        if (token !== buildToken) return null;
+        await breathe();
+        return buildFrom(item, index, null, token, ready);
+      });
+    }
     let img: HTMLImageElement | null = null;
     if (item.image) img = await loadImage(item.image).catch(() => null);
     if (!img && item.svg) img = await loadSvg(item.svg).catch(() => null);
     if (!img) return null;
+    return inTurn(async () => {
+      if (token !== buildToken) return null;
+      await breathe();
+      return buildFrom(item, index, img!, token);
+    });
+  }
 
+  async function buildFrom(
+    item: SceneItem,
+    index: number,
+    img: HTMLImageElement | null,
+    token: number,
+    ready?: Prepared
+  ): Promise<Garment | null> {
     let prep: Prepared;
     try {
-      prep = prepare(img);
+      if (ready) prep = ready;
+      else if (img) prep = prepare(img);
+      else return null;
     } catch {
       // Unreadable pixels (cross-origin): try the artwork instead.
       if (!item.svg || !item.image) return null;
@@ -1195,6 +1008,9 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       if (!art) return null;
       prep = prepare(art);
     }
+    // The cut-out and the 3D build are each tens of milliseconds: let the page breathe between.
+    await breathe();
+    if (token !== buildToken) return null;
 
     const phase = (index * 1.618) % (Math.PI * 2);
     const { mat: frontMat, u: frontU } = clothMaterial(1, phase, 0xffffff);
@@ -1215,11 +1031,12 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     const yaw = new THREE.Group();
     yaw.add(front, back, hook, bar);
 
-    const tagLight = tagTexture(item.label, false);
-    const tagDark = tagTexture(item.label, true);
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const tagLight = tagTexture(item.label, false, maxAniso);
+    const tagDark = tagTexture(item.label, true, maxAniso);
     const tagMat = new THREE.MeshBasicMaterial({ map: tagLight, transparent: true, toneMapped: false });
     const tag = new THREE.Mesh(tagGeo, tagMat);
-    tag.position.set(0.07, 0.13, 0.01);
+    tag.position.set(TAG_LEFT + TAG_W / 2, TAG_BOTTOM + TAG_H / 2, 0.01);
     const string = new THREE.Mesh(stringGeo, stringMat);
     string.position.set(0.05, 0.065, 0.005);
     string.rotation.z = 0.3;
@@ -1265,28 +1082,55 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     return g;
   }
 
+  /** Tallest piece hung so far: the camera reframes only when a taller one arrives. */
+  let framedH = 0;
+
+  /** Puts a finished piece on the rope; it drops onto its hook (see the drop spring). */
+  function hang(g: Garment) {
+    garments.push(g);
+    garments.sort((a, b) => a.index - b.index);
+    scene.add(g.root);
+    if (g.height > framedH) {
+      framedH = g.height;
+      layout();
+    }
+    // Upload its textures before it is first drawn (the shader is shared, so this is quick).
+    renderer.compile(scene, camera);
+    if (!ready) {
+      // The first piece is up: show the rail now, the rest drop on as they are ready.
+      ready = true;
+      if (entered) enteredAt = performance.now() / 1000;
+      opts.onReady();
+    }
+  }
+
+  /**
+   * Hangs the pieces one by one as each is ready, the middle ones (seen first) first, instead
+   * of waiting for all of them: the rail shows as soon as there is something to see.
+   */
   async function setItems(items: SceneItem[]) {
     const token = ++buildToken;
     sceneItems = items;
     imageTokens.clear();
-    const built = await Promise.all(items.map((it, i) => buildGarment(it, i).catch(() => null)));
-    if (token !== buildToken) {
-      built.forEach((g) => g && disposeGarment(g));
-      return;
-    }
     garments.forEach(disposeGarment);
-    // Keep positions stable even if a piece failed to load.
-    garments = built.filter((g): g is Garment => !!g);
-    for (const g of garments) scene.add(g.root);
+    garments = [];
+    framedH = 0;
+    const centre = Math.max(0, Math.floor((items.length - 1) / 2));
+    const order = items.map((_, i) => i).sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre));
+    await Promise.all(
+      order.map(async (i) => {
+        // Positions come from each piece's index, so they stay put even if one fails to load.
+        const g = await buildGarment(items[i], i, token).catch(() => null);
+        if (!g) return;
+        if (token !== buildToken) {
+          disposeGarment(g);
+          return;
+        }
+        hang(g);
+      })
+    );
+    if (token !== buildToken) return;
     if (items.length && !garments.length) return; // nothing usable: page keeps its fallback
-    layout();
-    // Upload textures and compile shaders before the first visible frame.
-    renderer.compile(scene, camera);
-    if (!ready) {
-      ready = true;
-      opts.onReady();
-    }
-    if (entered) enteredAt = performance.now() / 1000;
     void loadViews(token);
   }
 
@@ -1453,6 +1297,12 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       }
       g.root.scale.setScalar(lerp(sc, big, sel));
       g.root.position.set(x, ropeY(x) + g.drop.x, lerp(FACE_FORWARD * Math.min(1, f), SEL_Z, sel));
+      // The price tag grows on the spotlit piece so it can be read; it keeps its bottom-left
+      // corner where the string ties on.
+      const tagScale = 1 + 0.8 * Math.min(1, sel);
+      g.tag.scale.setScalar(tagScale);
+      g.tag.position.x = TAG_LEFT + (TAG_W / 2) * tagScale;
+      g.tag.position.y = TAG_BOTTOM + (TAG_H / 2) * tagScale;
 
       const dark = focus === g.index || (focus === null && Math.abs(d) < 0.5);
       if (dark !== g.tagIsDark) {
