@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Leaf, Moon, Sun } from "lucide-react";
 import { DEFAULT_THEME, PUBLIC_THEMES, THEMES, currentTheme, setTheme, type ThemeId } from "@/lib/theme";
 
-const LIGHT: ThemeId[] = ["aurora-light", "ivory", "rich"];
+const LIGHT: ThemeId[] = ["ivory"];
 const iconFor = (id: ThemeId) => (id === "classic" ? Leaf : LIGHT.includes(id) ? Sun : Moon);
 
 /** Header button that lets shoppers pick a colour theme (the public ones in lib/theme.ts). */

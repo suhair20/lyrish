@@ -10,9 +10,9 @@
    rich:    ivory, black, deep green and garnet red (light)
    The active theme is set by <html data-theme="...">, see lib/theme.ts. */
 :root {
-  --c-surface: 255 255 255;
-  --c-surface-raised: 244 247 241;
-  --c-blue-50: 240 246 241;
+  --c-surface: 251 253 249;
+  --c-surface-raised: 234 242 231;
+  --c-blue-50: 232 242 234;
   --c-blue-100: 220 235 223;
   --c-blue-200: 182 211 189;
   --c-blue-300: 127 175 139;
@@ -23,9 +23,9 @@
   --c-blue-800: 16 48 26;
   --c-blue-900: 11 36 18;
   --c-blue-950: 7 26 12;
-  --c-neutral-50: 250 251 248;
-  --c-neutral-100: 238 242 235;
-  --c-neutral-200: 221 228 217;
+  --c-neutral-50: 244 248 241;
+  --c-neutral-100: 229 238 225;
+  --c-neutral-200: 208 221 202;
   --c-neutral-300: 194 204 190;
   --c-neutral-400: 151 162 147;
   --c-neutral-500: 110 124 112;
@@ -45,9 +45,9 @@
   --c-orange-600: 234 88 12;
   --c-amber-50: 255 251 235;
   --c-amber-electric: 28 77 42;
-  --c-obsidian: 255 255 255;
-  --c-charcoal: 255 255 255;
-  --c-espresso: 244 247 241;
+  --c-obsidian: 246 250 243;
+  --c-charcoal: 246 250 243;
+  --c-espresso: 234 242 231;
   --c-gold: 28 77 42;
   --c-gold-soft: 47 111 64;
   --c-gold-deep: 21 61 33;
@@ -57,10 +57,10 @@
   --c-copper-ember: 36 92 51;
   --c-titanium: 18 36 26;
   --c-titanium-muted: 86 100 90;
-  --c-titanium-dark: 221 228 217;
-  --c-petal: 255 255 255;
-  --c-petal-soft: 244 247 241;
-  --c-petal-deep: 228 236 224;
+  --c-titanium-dark: 208 221 202;
+  --c-petal: 246 250 243;
+  --c-petal-soft: 234 242 231;
+  --c-petal-deep: 216 229 210;
   --c-ink: 18 36 26;
   --c-forest: 18 59 28;
   --c-forest-light: 28 77 42;
@@ -68,605 +68,31 @@
   --c-cream: 248 243 230;
   --c-sage: 94 122 110;
   --c-sage-soft: 168 189 178;
-  --c-emerald-abyss: 244 247 241;
-  --c-bg-white: 255 255 255;
-  --c-stage: 243 246 239;
-  --c-stage-top: 255 255 255;
-  --c-line: 225 232 221;
-  --c-eyebrow: 110 124 112;
-  --c-studio-1: 244 245 241;
-  --c-studio-2: 238 239 234;
-  --c-studio-3: 228 230 224;
-  --c-studio-4: 220 222 215;
-  --c-studio-glow: 255 255 255;
+  --c-emerald-abyss: 234 242 231;
+  --c-bg-white: 251 253 249;
+  --c-stage: 232 241 228;
+  --c-stage-top: 245 249 242;
+  --c-line: 208 221 202;
+  --c-eyebrow: 36 92 51;
+  --c-studio-1: 236 243 233;
+  --c-studio-2: 229 238 225;
+  --c-studio-3: 219 230 214;
+  --c-studio-4: 209 221 203;
+  --c-studio-glow: 250 253 248;
   --c-bg-ink: 18 36 26;
   --c-bg-ink-deep: 41 50 43;
   --c-scrim: 18 36 26;
   --c-ghost: 28 77 42;
+  /* Classic's page: a soft green-tinted white, a little deeper towards the bottom. */
+  --page-bg: linear-gradient(180deg, #F3F8F0 0%, #EDF4E9 50%, #E3EDDD 100%);
   color-scheme: light;
-}
-html[data-theme="luxe"] {
-  --c-surface: 22 21 19;
-  --c-surface-raised: 30 28 25;
-  --c-bg-white: 22 21 19;
-  --c-blue-50: 15 34 24;
-  --c-blue-100: 20 48 34;
-  --c-blue-200: 28 70 48;
-  --c-blue-300: 78 156 108;
-  --c-blue-400: 46 132 82;
-  --c-blue-500: 37 116 71;
-  --c-blue-600: 31 107 62;
-  --c-blue-700: 23 86 50;
-  --c-blue-800: 18 63 38;
-  --c-blue-900: 13 46 28;
-  --c-blue-950: 8 29 18;
-  --c-neutral-50: 20 19 17;
-  --c-neutral-100: 29 27 25;
-  --c-neutral-200: 42 40 37;
-  --c-neutral-300: 60 57 52;
-  --c-neutral-400: 107 101 92;
-  --c-neutral-500: 154 147 136;
-  --c-neutral-600: 184 176 163;
-  --c-neutral-700: 210 202 189;
-  --c-neutral-800: 229 223 211;
-  --c-neutral-900: 243 238 227;
-  --c-neutral-950: 250 247 240;
-  --c-red-50: 42 17 21;
-  --c-red-100: 58 22 27;
-  --c-red-600: 224 75 96;
-  --c-green-50: 15 34 24;
-  --c-green-100: 20 48 34;
-  --c-green-600: 76 184 121;
-  --c-green-700: 63 163 106;
-  --c-orange-50: 42 26 16;
-  --c-orange-600: 240 138 75;
-  --c-amber-50: 42 36 16;
-  --c-amber-electric: 31 107 62;
-  --c-obsidian: 12 11 10;
-  --c-charcoal: 12 11 10;
-  --c-espresso: 22 21 19;
-  --c-gold: 210 70 91;
-  --c-gold-soft: 229 115 134;
-  --c-gold-deep: 169 30 52;
-  --c-copper: 31 107 62;
-  --c-copper-light: 78 156 108;
-  --c-copper-dark: 18 63 38;
-  --c-copper-ember: 37 116 71;
-  --c-titanium: 243 238 227;
-  --c-titanium-muted: 163 156 144;
-  --c-titanium-dark: 42 40 37;
-  --c-petal: 12 11 10;
-  --c-petal-soft: 20 19 17;
-  --c-petal-deep: 31 29 26;
-  --c-ink: 243 238 227;
-  --c-forest: 18 59 28;
-  --c-forest-light: 31 107 62;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 243 238 227;
-  --c-sage: 134 166 147;
-  --c-sage-soft: 52 68 59;
-  --c-emerald-abyss: 22 21 19;
-  --c-stage: 15 14 13;
-  --c-stage-top: 12 11 10;
-  --c-line: 42 40 37;
-  --c-eyebrow: 210 70 91;
-  --c-studio-1: 26 25 23;
-  --c-studio-2: 20 19 17;
-  --c-studio-3: 15 14 13;
-  --c-studio-4: 10 9 8;
-  --c-studio-glow: 46 43 39;
-  --c-bg-ink: 31 107 62;
-  --c-bg-ink-deep: 18 63 38;
-  --c-scrim: 0 0 0;
-  --c-ghost: 243 238 227;
-  color-scheme: dark;
-}
-html[data-theme="rich"] {
-  --c-surface: 255 255 255;
-  --c-surface-raised: 246 242 233;
-  --c-bg-white: 255 255 255;
-  --c-blue-50: 239 245 240;
-  --c-blue-100: 220 234 223;
-  --c-blue-200: 188 214 195;
-  --c-blue-300: 134 178 147;
-  --c-blue-400: 47 113 72;
-  --c-blue-500: 38 100 62;
-  --c-blue-600: 31 90 53;
-  --c-blue-700: 23 72 42;
-  --c-blue-800: 18 58 34;
-  --c-blue-900: 12 42 24;
-  --c-blue-950: 7 27 15;
-  --c-neutral-50: 250 248 243;
-  --c-neutral-100: 241 237 228;
-  --c-neutral-200: 227 221 209;
-  --c-neutral-300: 204 196 181;
-  --c-neutral-400: 157 149 137;
-  --c-neutral-500: 116 109 99;
-  --c-neutral-600: 87 81 74;
-  --c-neutral-700: 61 56 51;
-  --c-neutral-800: 38 35 31;
-  --c-neutral-900: 20 18 16;
-  --c-neutral-950: 11 10 9;
-  --c-red-50: 251 239 241;
-  --c-red-100: 246 220 224;
-  --c-red-600: 158 27 47;
-  --c-green-50: 237 246 240;
-  --c-green-100: 213 235 220;
-  --c-green-600: 31 122 69;
-  --c-green-700: 25 102 56;
-  --c-orange-50: 253 243 234;
-  --c-orange-600: 194 83 26;
-  --c-amber-50: 251 246 232;
-  --c-amber-electric: 31 90 53;
-  --c-obsidian: 250 247 240;
-  --c-charcoal: 250 247 240;
-  --c-espresso: 243 238 227;
-  --c-gold: 158 27 47;
-  --c-gold-soft: 184 52 74;
-  --c-gold-deep: 122 20 36;
-  --c-copper: 31 90 53;
-  --c-copper-light: 134 178 147;
-  --c-copper-dark: 18 58 34;
-  --c-copper-ember: 38 100 62;
-  --c-titanium: 17 17 17;
-  --c-titanium-muted: 90 84 76;
-  --c-titanium-dark: 227 221 209;
-  --c-petal: 250 247 240;
-  --c-petal-soft: 243 238 227;
-  --c-petal-deep: 232 225 211;
-  --c-ink: 17 17 17;
-  --c-forest: 18 59 28;
-  --c-forest-light: 31 90 53;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 248 243 230;
-  --c-sage: 94 122 110;
-  --c-sage-soft: 185 200 190;
-  --c-emerald-abyss: 243 238 227;
-  --c-stage: 245 240 230;
-  --c-stage-top: 250 247 240;
-  --c-line: 227 221 209;
-  --c-eyebrow: 158 27 47;
-  --c-studio-1: 247 243 235;
-  --c-studio-2: 240 235 225;
-  --c-studio-3: 230 224 212;
-  --c-studio-4: 221 214 200;
-  --c-studio-glow: 255 255 255;
-  --c-bg-ink: 17 17 17;
-  --c-bg-ink-deep: 38 35 31;
-  --c-scrim: 17 17 17;
-  --c-ghost: 31 90 53;
-  color-scheme: light;
-}
-html[data-theme="aurora"] {
-  --c-surface: 28 29 28;
-  --c-surface-raised: 35 37 35;
-  --c-bg-white: 28 29 28;
-  --c-blue-50: 19 38 26;
-  --c-blue-100: 24 48 32;
-  --c-blue-200: 31 74 44;
-  --c-blue-300: 57 201 90;
-  --c-blue-400: 47 178 79;
-  --c-blue-500: 39 160 69;
-  --c-blue-600: 31 138 63;
-  --c-blue-700: 25 115 52;
-  --c-blue-800: 20 92 42;
-  --c-blue-900: 15 69 32;
-  --c-blue-950: 10 46 21;
-  --c-neutral-50: 26 27 26;
-  --c-neutral-100: 34 35 34;
-  --c-neutral-200: 46 48 46;
-  --c-neutral-300: 65 68 65;
-  --c-neutral-400: 109 113 109;
-  --c-neutral-500: 154 158 153;
-  --c-neutral-600: 185 189 184;
-  --c-neutral-700: 212 215 210;
-  --c-neutral-800: 231 233 229;
-  --c-neutral-900: 244 245 242;
-  --c-neutral-950: 250 251 249;
-  --c-red-50: 42 19 19;
-  --c-red-100: 58 24 23;
-  --c-red-600: 229 72 77;
-  --c-green-50: 19 38 26;
-  --c-green-100: 24 48 32;
-  --c-green-600: 57 201 90;
-  --c-green-700: 47 178 79;
-  --c-orange-50: 42 28 18;
-  --c-orange-600: 240 137 74;
-  --c-amber-50: 41 36 15;
-  --c-amber-electric: 31 138 63;
-  --c-obsidian: 23 23 23;
-  --c-charcoal: 23 23 23;
-  --c-espresso: 28 29 28;
-  --c-gold: 70 208 104;
-  --c-gold-soft: 111 220 138;
-  --c-gold-deep: 47 178 79;
-  --c-copper: 31 138 63;
-  --c-copper-light: 57 201 90;
-  --c-copper-dark: 20 92 42;
-  --c-copper-ember: 39 160 69;
-  --c-titanium: 244 245 242;
-  --c-titanium-muted: 163 167 162;
-  --c-titanium-dark: 46 48 46;
-  --c-petal: 23 23 23;
-  --c-petal-soft: 28 29 28;
-  --c-petal-deep: 38 40 38;
-  --c-ink: 244 245 242;
-  --c-forest: 18 59 28;
-  --c-forest-light: 31 138 63;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 244 241 232;
-  --c-sage: 143 179 154;
-  --c-sage-soft: 51 67 58;
-  --c-emerald-abyss: 28 29 28;
-  --c-stage: 23 23 23;
-  --c-stage-top: 23 23 23;
-  --c-line: 46 48 46;
-  --c-eyebrow: 70 208 104;
-  --c-studio-1: 27 28 27;
-  --c-studio-2: 23 23 23;
-  --c-studio-3: 20 20 20;
-  --c-studio-4: 16 16 16;
-  --c-studio-glow: 23 23 23;
-  --c-bg-ink: 31 138 63;
-  --c-bg-ink-deep: 20 92 42;
-  --c-scrim: 0 0 0;
-  --c-ghost: 244 245 242;
-  /* Aurora sky: green light from above, a crimson glow from below, over charcoal. */
-  --page-bg:
-    radial-gradient(70% 45% at 22% -6%, rgb(57 201 90 / 0.26), transparent 70%),
-    radial-gradient(55% 38% at 78% -4%, rgb(57 201 90 / 0.16), transparent 72%),
-    radial-gradient(55% 45% at 90% 98%, rgb(163 28 27 / 0.34), transparent 70%),
-    radial-gradient(45% 38% at 4% 94%, rgb(163 28 27 / 0.2), transparent 72%),
-    linear-gradient(180deg, #121613 0%, #171717 55%, #181414 100%);
-  --stage-bg: transparent;
-  --rail-card-bg: transparent;
-  --rail-edge: transparent;
-  --studio-bg:
-    radial-gradient(55% 40% at 50% 8%, rgb(57 201 90 / 0.14), transparent 72%),
-    radial-gradient(70% 30% at 50% 100%, rgb(163 28 27 / 0.16), transparent 70%),
-    linear-gradient(180deg, rgb(23 23 23 / 0.55) 0%, rgb(20 20 20 / 0.8) 100%);
-  --aurora-opacity: 1;
-  color-scheme: dark;
-}
-html[data-theme="aurora-light"] {
-  --c-surface: 255 255 255;
-  --c-surface-raised: 243 245 241;
-  --c-bg-white: 255 255 255;
-  --c-blue-50: 238 248 240;
-  --c-blue-100: 216 240 222;
-  --c-blue-200: 176 226 188;
-  --c-blue-300: 111 207 134;
-  --c-blue-400: 47 178 79;
-  --c-blue-500: 36 152 63;
-  --c-blue-600: 30 130 56;
-  --c-blue-700: 24 107 46;
-  --c-blue-800: 19 85 36;
-  --c-blue-900: 14 63 27;
-  --c-blue-950: 8 42 17;
-  --c-neutral-50: 248 248 246;
-  --c-neutral-100: 239 239 236;
-  --c-neutral-200: 224 224 220;
-  --c-neutral-300: 200 200 195;
-  --c-neutral-400: 154 154 149;
-  --c-neutral-500: 110 110 106;
-  --c-neutral-600: 84 84 81;
-  --c-neutral-700: 60 60 58;
-  --c-neutral-800: 38 38 38;
-  --c-neutral-900: 23 23 23;
-  --c-neutral-950: 13 13 13;
-  --c-red-50: 251 238 238;
-  --c-red-100: 245 217 216;
-  --c-red-600: 163 28 27;
-  --c-green-50: 238 248 240;
-  --c-green-100: 216 240 222;
-  --c-green-600: 30 130 56;
-  --c-green-700: 24 107 46;
-  --c-orange-50: 253 243 234;
-  --c-orange-600: 194 83 26;
-  --c-amber-50: 251 246 232;
-  --c-amber-electric: 30 130 56;
-  --c-obsidian: 247 247 244;
-  --c-charcoal: 247 247 244;
-  --c-espresso: 239 239 236;
-  --c-gold: 163 28 27;
-  --c-gold-soft: 192 57 47;
-  --c-gold-deep: 127 21 20;
-  --c-copper: 30 130 56;
-  --c-copper-light: 111 207 134;
-  --c-copper-dark: 19 85 36;
-  --c-copper-ember: 36 152 63;
-  --c-titanium: 23 23 23;
-  --c-titanium-muted: 92 92 88;
-  --c-titanium-dark: 224 224 220;
-  --c-petal: 247 247 244;
-  --c-petal-soft: 239 239 236;
-  --c-petal-deep: 228 228 224;
-  --c-ink: 23 23 23;
-  --c-forest: 18 59 28;
-  --c-forest-light: 30 130 56;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 248 243 230;
-  --c-sage: 94 122 110;
-  --c-sage-soft: 185 200 190;
-  --c-emerald-abyss: 239 239 236;
-  --c-stage: 247 247 244;
-  --c-stage-top: 255 255 255;
-  --c-line: 224 224 220;
-  --c-eyebrow: 163 28 27;
-  --c-studio-1: 246 247 244;
-  --c-studio-2: 239 240 236;
-  --c-studio-3: 229 231 226;
-  --c-studio-4: 220 222 216;
-  --c-studio-glow: 255 255 255;
-  --c-bg-ink: 23 23 23;
-  --c-bg-ink-deep: 38 38 38;
-  --c-scrim: 23 23 23;
-  --c-ghost: 30 130 56;
-  /* The same aurora, as a soft wash on near-white. */
-  --page-bg:
-    radial-gradient(70% 45% at 22% -6%, rgb(57 201 90 / 0.12), transparent 70%),
-    radial-gradient(55% 38% at 80% -4%, rgb(57 201 90 / 0.08), transparent 72%),
-    radial-gradient(60% 40% at 90% 104%, rgb(163 28 27 / 0.07), transparent 70%),
-    linear-gradient(180deg, #FFFFFF 0%, #F7F7F4 60%, #F3F3F0 100%);
-  --stage-bg: transparent;
-  --rail-card-bg: transparent;
-  --rail-edge: transparent;
-  --studio-bg:
-    radial-gradient(55% 40% at 50% 6%, rgb(57 201 90 / 0.1), transparent 72%),
-    radial-gradient(70% 30% at 50% 100%, rgb(163 28 27 / 0.06), transparent 70%),
-    linear-gradient(180deg, rgb(246 247 244 / 0.7) 0%, rgb(229 231 226 / 0.85) 100%);
-  --aurora-opacity: 0.45;
-  color-scheme: light;
-}
-html[data-theme="forest"] {
-  --c-neutral-50: 16 40 27;
-  --c-neutral-100: 22 51 35;
-  --c-neutral-200: 31 64 46;
-  --c-neutral-300: 46 86 64;
-  --c-neutral-400: 95 127 107;
-  --c-neutral-500: 147 174 156;
-  --c-neutral-600: 181 202 187;
-  --c-neutral-700: 210 224 213;
-  --c-neutral-800: 230 238 232;
-  --c-neutral-900: 243 247 244;
-  --c-neutral-950: 250 252 250;
-  --c-red-50: 42 19 19;
-  --c-red-100: 58 24 23;
-  --c-red-600: 229 72 77;
-  --c-green-50: 19 38 26;
-  --c-green-100: 24 48 32;
-  --c-green-600: 57 201 90;
-  --c-green-700: 47 178 79;
-  --c-orange-50: 42 28 18;
-  --c-orange-600: 240 137 74;
-  --c-amber-50: 41 36 15;
-  --c-forest: 18 59 28;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 244 241 232;
-  --c-scrim: 0 0 0;
-  --c-studio-glow: 0 0 0;
-  --c-blue-50: 42 19 19;
-  --c-blue-100: 58 24 23;
-  --c-blue-200: 90 31 30;
-  --c-blue-300: 229 72 77;
-  --c-blue-400: 200 48 46;
-  --c-blue-500: 179 36 35;
-  --c-blue-600: 163 28 27;
-  --c-blue-700: 134 22 21;
-  --c-blue-800: 105 17 16;
-  --c-blue-900: 76 12 11;
-  --c-blue-950: 48 7 7;
-  --c-surface: 20 50 34;
-  --c-surface-raised: 26 59 41;
-  --c-bg-white: 20 50 34;
-  --c-obsidian: 14 36 24;
-  --c-charcoal: 14 36 24;
-  --c-espresso: 20 50 34;
-  --c-gold: 111 220 138;
-  --c-gold-soft: 155 232 174;
-  --c-gold-deep: 57 201 90;
-  --c-copper: 163 28 27;
-  --c-copper-light: 229 72 77;
-  --c-copper-dark: 105 17 16;
-  --c-copper-ember: 179 36 35;
-  --c-amber-electric: 163 28 27;
-  --c-titanium: 243 247 244;
-  --c-titanium-muted: 167 191 174;
-  --c-titanium-dark: 31 64 46;
-  --c-petal: 14 36 24;
-  --c-petal-soft: 18 44 30;
-  --c-petal-deep: 26 59 41;
-  --c-ink: 243 247 244;
-  --c-forest-light: 31 138 63;
-  --c-sage: 143 179 154;
-  --c-sage-soft: 46 74 58;
-  --c-emerald-abyss: 20 50 34;
-  --c-stage: 14 36 24;
-  --c-stage-top: 14 36 24;
-  --c-line: 36 69 47;
-  --c-eyebrow: 111 220 138;
-  --c-studio-1: 19 48 31;
-  --c-studio-2: 15 39 26;
-  --c-studio-3: 12 32 22;
-  --c-studio-4: 9 26 17;
-  --c-bg-ink: 163 28 27;
-  --c-bg-ink-deep: 105 17 16;
-  --c-ghost: 243 247 244;
-  --page-bg: linear-gradient(180deg, #0F2A1B 0%, #0E2418 45%, #121A15 100%);
-  --stage-bg: radial-gradient(70% 60% at 50% 0%, #1A4A2E 0%, #0E2418 70%);
-  --studio-bg: linear-gradient(180deg, #13301F 0%, #0C2016 100%);
-  --rail-card-bg: transparent;
-  --rail-edge: transparent;
-  color-scheme: dark;
-}
-html[data-theme="wine"] {
-  --c-neutral-50: 31 18 19;
-  --c-neutral-100: 41 25 26;
-  --c-neutral-200: 56 35 37;
-  --c-neutral-300: 77 50 53;
-  --c-neutral-400: 125 99 102;
-  --c-neutral-500: 169 151 154;
-  --c-neutral-600: 198 184 186;
-  --c-neutral-700: 222 211 212;
-  --c-neutral-800: 237 230 230;
-  --c-neutral-900: 247 242 242;
-  --c-neutral-950: 252 249 249;
-  --c-red-50: 42 19 19;
-  --c-red-100: 58 24 23;
-  --c-red-600: 229 72 77;
-  --c-green-50: 19 38 26;
-  --c-green-100: 24 48 32;
-  --c-green-600: 57 201 90;
-  --c-green-700: 47 178 79;
-  --c-orange-50: 42 28 18;
-  --c-orange-600: 240 137 74;
-  --c-amber-50: 41 36 15;
-  --c-forest: 18 59 28;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 244 241 232;
-  --c-scrim: 0 0 0;
-  --c-studio-glow: 0 0 0;
-  --c-blue-50: 19 38 26;
-  --c-blue-100: 24 48 32;
-  --c-blue-200: 31 74 44;
-  --c-blue-300: 57 201 90;
-  --c-blue-400: 47 178 79;
-  --c-blue-500: 39 160 69;
-  --c-blue-600: 31 138 63;
-  --c-blue-700: 25 115 52;
-  --c-blue-800: 20 92 42;
-  --c-blue-900: 15 69 32;
-  --c-blue-950: 10 46 21;
-  --c-surface: 36 23 24;
-  --c-surface-raised: 44 28 30;
-  --c-bg-white: 36 23 24;
-  --c-obsidian: 26 16 17;
-  --c-charcoal: 26 16 17;
-  --c-espresso: 36 23 24;
-  --c-gold: 240 106 106;
-  --c-gold-soft: 245 149 149;
-  --c-gold-deep: 208 69 69;
-  --c-copper: 31 138 63;
-  --c-copper-light: 57 201 90;
-  --c-copper-dark: 20 92 42;
-  --c-copper-ember: 39 160 69;
-  --c-amber-electric: 31 138 63;
-  --c-titanium: 247 242 242;
-  --c-titanium-muted: 179 162 164;
-  --c-titanium-dark: 56 35 37;
-  --c-petal: 26 16 17;
-  --c-petal-soft: 32 20 21;
-  --c-petal-deep: 44 28 30;
-  --c-ink: 247 242 242;
-  --c-forest-light: 31 138 63;
-  --c-sage: 143 179 154;
-  --c-sage-soft: 51 67 58;
-  --c-emerald-abyss: 36 23 24;
-  --c-stage: 26 16 17;
-  --c-stage-top: 26 16 17;
-  --c-line: 58 37 39;
-  --c-eyebrow: 240 106 106;
-  --c-studio-1: 34 21 22;
-  --c-studio-2: 28 17 18;
-  --c-studio-3: 23 14 15;
-  --c-studio-4: 18 11 12;
-  --c-bg-ink: 31 138 63;
-  --c-bg-ink-deep: 20 92 42;
-  --c-ghost: 247 242 242;
-  --page-bg: linear-gradient(180deg, #2A1214 0%, #1A1011 40%, #161212 100%);
-  --stage-bg: radial-gradient(75% 65% at 50% 0%, #4A1618 0%, #2A1214 45%, #1A1011 80%);
-  --studio-bg: linear-gradient(180deg, #221516 0%, #120B0C 100%);
-  --rail-card-bg: transparent;
-  --rail-edge: transparent;
-  color-scheme: dark;
-}
-html[data-theme="band"] {
-  --c-neutral-50: 26 27 26;
-  --c-neutral-100: 34 35 34;
-  --c-neutral-200: 46 48 46;
-  --c-neutral-300: 65 68 65;
-  --c-neutral-400: 109 113 109;
-  --c-neutral-500: 154 158 153;
-  --c-neutral-600: 185 189 184;
-  --c-neutral-700: 212 215 210;
-  --c-neutral-800: 231 233 229;
-  --c-neutral-900: 244 245 242;
-  --c-neutral-950: 250 251 249;
-  --c-red-50: 42 19 19;
-  --c-red-100: 58 24 23;
-  --c-red-600: 229 72 77;
-  --c-green-50: 19 38 26;
-  --c-green-100: 24 48 32;
-  --c-green-600: 57 201 90;
-  --c-green-700: 47 178 79;
-  --c-orange-50: 42 28 18;
-  --c-orange-600: 240 137 74;
-  --c-amber-50: 41 36 15;
-  --c-forest: 18 59 28;
-  --c-forest-deep: 11 42 19;
-  --c-cream: 244 241 232;
-  --c-scrim: 0 0 0;
-  --c-studio-glow: 0 0 0;
-  --c-blue-50: 19 38 26;
-  --c-blue-100: 24 48 32;
-  --c-blue-200: 31 74 44;
-  --c-blue-300: 57 201 90;
-  --c-blue-400: 47 178 79;
-  --c-blue-500: 39 160 69;
-  --c-blue-600: 31 138 63;
-  --c-blue-700: 25 115 52;
-  --c-blue-800: 20 92 42;
-  --c-blue-900: 15 69 32;
-  --c-blue-950: 10 46 21;
-  --c-surface: 30 31 30;
-  --c-surface-raised: 37 39 37;
-  --c-bg-white: 30 31 30;
-  --c-obsidian: 23 23 23;
-  --c-charcoal: 23 23 23;
-  --c-espresso: 30 31 30;
-  --c-gold: 240 106 106;
-  --c-gold-soft: 245 149 149;
-  --c-gold-deep: 208 69 69;
-  --c-copper: 31 138 63;
-  --c-copper-light: 57 201 90;
-  --c-copper-dark: 20 92 42;
-  --c-copper-ember: 39 160 69;
-  --c-amber-electric: 31 138 63;
-  --c-titanium: 244 245 242;
-  --c-titanium-muted: 163 167 162;
-  --c-titanium-dark: 46 48 46;
-  --c-petal: 23 23 23;
-  --c-petal-soft: 28 29 28;
-  --c-petal-deep: 38 40 38;
-  --c-ink: 244 245 242;
-  --c-forest-light: 31 138 63;
-  --c-sage: 143 179 154;
-  --c-sage-soft: 51 67 58;
-  --c-emerald-abyss: 30 31 30;
-  --c-stage: 15 59 34;
-  --c-stage-top: 15 59 34;
-  --c-line: 46 48 46;
-  --c-eyebrow: 111 220 138;
-  --c-studio-1: 30 20 20;
-  --c-studio-2: 25 18 19;
-  --c-studio-3: 21 16 17;
-  --c-studio-4: 17 13 14;
-  --c-bg-ink: 31 138 63;
-  --c-bg-ink-deep: 20 92 42;
-  --c-ghost: 244 245 242;
-  --page-bg: #171717;
-  --stage-bg: linear-gradient(180deg, #0F3B22 0%, #0D3320 70%, #0B2A1A 100%);
-  --studio-bg: radial-gradient(70% 50% at 50% 100%, rgb(163 28 27 / 0.22), transparent 70%), linear-gradient(180deg, #1A1414 0%, #110D0E 100%);
-  --rail-card-bg: transparent;
-  --rail-edge: transparent;
-  color-scheme: dark;
 }
 html[data-theme="ivory"] {
-  --c-surface: 255 255 255;
-  --c-surface-raised: 246 241 231;
-  --c-bg-white: 255 255 255;
-  --c-blue-50: 244 241 236;
-  --c-blue-100: 233 228 220;
+  --c-surface: 252 247 237;
+  --c-surface-raised: 243 235 219;
+  --c-bg-white: 252 247 237;
+  --c-blue-50: 242 236 225;
+  --c-blue-100: 231 223 209;
   --c-blue-200: 210 203 192;
   --c-blue-300: 158 151 140;
   --c-blue-400: 58 58 56;
@@ -676,9 +102,9 @@ html[data-theme="ivory"] {
   --c-blue-800: 0 0 0;
   --c-blue-900: 0 0 0;
   --c-blue-950: 0 0 0;
-  --c-neutral-50: 251 248 242;
-  --c-neutral-100: 243 238 228;
-  --c-neutral-200: 229 222 209;
+  --c-neutral-50: 248 242 229;
+  --c-neutral-100: 240 232 215;
+  --c-neutral-200: 226 216 196;
   --c-neutral-300: 207 198 182;
   --c-neutral-400: 160 151 138;
   --c-neutral-500: 117 110 100;
@@ -698,9 +124,9 @@ html[data-theme="ivory"] {
   --c-orange-600: 194 83 26;
   --c-amber-50: 251 246 232;
   --c-amber-electric: 23 23 23;
-  --c-obsidian: 250 246 238;
-  --c-charcoal: 250 246 238;
-  --c-espresso: 243 238 228;
+  --c-obsidian: 247 240 226;
+  --c-charcoal: 247 240 226;
+  --c-espresso: 240 232 215;
   --c-gold: 163 28 27;
   --c-gold-soft: 192 57 47;
   --c-gold-deep: 127 21 20;
@@ -710,32 +136,32 @@ html[data-theme="ivory"] {
   --c-copper-ember: 36 152 63;
   --c-titanium: 23 23 23;
   --c-titanium-muted: 94 87 79;
-  --c-titanium-dark: 229 222 209;
-  --c-petal: 250 246 238;
-  --c-petal-soft: 243 238 228;
-  --c-petal-deep: 233 226 213;
+  --c-titanium-dark: 226 216 196;
+  --c-petal: 247 240 226;
+  --c-petal-soft: 240 232 215;
+  --c-petal-deep: 230 220 200;
   --c-ink: 23 23 23;
   --c-forest: 18 59 28;
   --c-forest-light: 30 122 60;
   --c-forest-deep: 11 42 19;
-  --c-cream: 248 243 230;
+  --c-cream: 245 236 216;
   --c-sage: 30 122 60;
   --c-sage-soft: 191 211 196;
-  --c-emerald-abyss: 243 238 228;
-  --c-stage: 245 239 227;
-  --c-stage-top: 250 246 238;
-  --c-line: 229 222 209;
+  --c-emerald-abyss: 240 232 215;
+  --c-stage: 242 233 214;
+  --c-stage-top: 247 240 226;
+  --c-line: 226 216 196;
   --c-eyebrow: 30 122 60;
-  --c-studio-1: 247 242 232;
-  --c-studio-2: 241 235 223;
-  --c-studio-3: 232 224 210;
-  --c-studio-4: 222 213 197;
-  --c-studio-glow: 255 255 255;
+  --c-studio-1: 244 236 220;
+  --c-studio-2: 238 229 210;
+  --c-studio-3: 229 219 199;
+  --c-studio-4: 219 208 186;
+  --c-studio-glow: 253 249 240;
   --c-bg-ink: 23 23 23;
   --c-bg-ink-deep: 42 42 40;
   --c-scrim: 23 23 23;
   --c-ghost: 23 23 23;
-  --page-bg: linear-gradient(180deg, #FCF9F3 0%, #FAF6EE 50%, #F5EFE3 100%);
+  --page-bg: linear-gradient(180deg, #F8F1E3 0%, #F5EDDC 50%, #EFE5D0 100%);
   color-scheme: light;
 }
 html[data-theme="mocha"] {
@@ -1105,64 +531,32 @@ body {
 .logo-on-dark {
   display: none;
 }
-html:is([data-theme="luxe"], [data-theme="aurora"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="mocha"]) .logo-on-light {
+html[data-theme="mocha"] .logo-on-light {
   display: none;
 }
-html:is([data-theme="luxe"], [data-theme="aurora"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="mocha"]) .logo-on-dark {
+html[data-theme="mocha"] .logo-on-dark {
   display: block;
 }
 /* Multiply blends white photo edges into light backdrops; on black it would darken the photo. */
-html:is([data-theme="luxe"], [data-theme="aurora"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="mocha"]) .rail-photo {
+html[data-theme="mocha"] .rail-photo {
   mix-blend-mode: normal;
 }
 
-/* Aurora themes paint the sky on <html>, so the drifting light (body::before, z-index -1)
-   sits between the sky and the page. */
-html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="ivory"], [data-theme="mocha"]) {
+/* Ivory and Mocha paint their page background (--page-bg) on <html>, fixed, so it stays
+   put behind the page while it scrolls. */
+html:is([data-theme="ivory"], [data-theme="mocha"]) {
   background: var(--page-bg) fixed;
 }
-html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="ivory"], [data-theme="mocha"]) body {
+html:is([data-theme="ivory"], [data-theme="mocha"]) body {
   background: transparent;
 }
-/* Aurora themes: slow-drifting bands of green light behind the page. */
-html:is([data-theme="aurora"], [data-theme="aurora-light"]) body::before {
-  content: "";
-  position: fixed;
-  inset: -10% -10% auto -10%;
-  height: 75vh;
-  z-index: -1;
-  pointer-events: none;
-  opacity: var(--aurora-opacity, 1);
-  background:
-    radial-gradient(40% 55% at 30% 20%, rgb(57 201 90 / 0.22), transparent 70%),
-    radial-gradient(30% 45% at 62% 10%, rgb(57 201 90 / 0.16), transparent 70%),
-    radial-gradient(25% 40% at 85% 30%, rgb(163 28 27 / 0.12), transparent 70%);
-  filter: blur(30px);
-  animation: aurora-drift 22s ease-in-out infinite alternate;
-}
-@keyframes aurora-drift {
-  0% {
-    transform: translate3d(-3%, 0, 0) skewX(-6deg);
-  }
-  50% {
-    transform: translate3d(2%, 2%, 0) skewX(4deg);
-  }
-  100% {
-    transform: translate3d(4%, -1%, 0) skewX(-2deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  html:is([data-theme="aurora"], [data-theme="aurora-light"]) body::before {
-    animation: none;
-  }
-}
 
-/* Aurora themes: full-page backgrounds (bg-obsidian) let the aurora sky show through. */
-html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="ivory"], [data-theme="mocha"]) body .bg-obsidian {
+/* Full-page backgrounds (bg-obsidian) let that page background show through. */
+html:is([data-theme="ivory"], [data-theme="mocha"]) body .bg-obsidian {
   background-color: transparent;
 }
-/* Aurora themes: the lookbook studio lets the aurora sky show through. */
-html:is([data-theme="aurora"], [data-theme="aurora-light"], [data-theme="forest"], [data-theme="wine"], [data-theme="band"], [data-theme="ivory"], [data-theme="mocha"]) .lookbook-section {
+/* The lookbook studio lets it show through too. */
+html:is([data-theme="ivory"], [data-theme="mocha"]) .lookbook-section {
   background-color: transparent;
 }
 

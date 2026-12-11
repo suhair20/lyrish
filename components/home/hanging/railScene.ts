@@ -94,8 +94,6 @@ const PANEL_MAX_W = 1.15;
  *  Clothes on a hanger hang flat: about a fifth as deep as they are wide. */
 const DEPTH_RATIO = 0.2;
 const MAX_HALF_DEPTH = 0.075;
-const FOLD_DEPTH = 0.016;
-const FOLDS_PER_UNIT = 4.2;
 const SEAM_GAP = 0.0015; // keeps the front and back halves apart where they meet
 const SEL_Z = 0.55; // how far the selected piece comes towards the camera
 
@@ -230,9 +228,8 @@ function median(values: number[]) {
  *
  * How deep the level part is: from the side photo, if there is one (smoothed hard, so a
  * sleeve sticking out of it doesn't become a bump), else a fixed share of the shoulders.
- * Soft folds fall towards the hem.
  */
-function volumeDepth(p: Prepared, profile: SideProfile | null, foldSeed: number) {
+function volumeDepth(p: Prepared, profile: SideProfile | null) {
   const { gx, gy, inside, panel } = p;
   const cell = 1 / (gx - 1);
   const n = gx * gy;
@@ -307,20 +304,8 @@ function volumeDepth(p: Prepared, profile: SideProfile | null, foldSeed: number)
     }
   }
 
-  if (!panel) {
-    // Folds: soft vertical waves, growing towards the hem, faded out near the edges.
-    for (let r = 0; r < gy; r++) {
-      const t = r / Math.max(1, gy - 1);
-      const fold = FOLD_DEPTH * Math.pow(clamp((t - 0.35) / 0.65, 0, 1), 1.4);
-      if (!fold) continue;
-      for (let c = 0; c < gx; c++) {
-        const i = r * gx + c;
-        if (!inside[i]) continue;
-        const wave = Math.sin(c * cell * Math.PI * 2 * FOLDS_PER_UNIT + foldSeed + t * 1.7);
-        depth[i] += fold * wave * clamp(((dist[i] - 1) * cell) / ramp, 0, 1);
-      }
-    }
-  }
+  // No made-up folds: the photo already shows the garment's own folds, and extra ones would
+  // paint creases onto it that the real dress doesn't have.
   return { depth, level };
 }
 
@@ -648,12 +633,16 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
       // fabric in shade, not black.
       uInside: { value: 0.72 },
     };
-    const mat = new THREE.MeshStandardMaterial({
+    // The photo's own pixels, not a lit surface: no scene lights, reflections or tone mapping
+    // recolour it. Where the cloth faces the visitor it shows the uploaded photo exactly; only
+    // the rounded sides, turning away, shade a little darker to give the body its volume.
+    // Coverage-smoothed edges keep fine outlines (straps, lace, a hem's tassels) at a distance.
+    const mat = new THREE.MeshBasicMaterial({
       color: tint,
       alphaTest: 0.5,
-      roughness: 0.86,
-      metalness: 0,
+      alphaToCoverage: true,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u, { uTime: time });
@@ -664,7 +653,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
           uniform float uTime, uLen, uPhase, uFlip, uAmp;
           attribute vec4 aSide;
           varying vec2 vSideUv;
-          varying float vSideW, vSideR;`
+          varying float vSideW, vSideR, vFacing;`
         )
         .replace(
           "#include <begin_vertex>",
@@ -675,8 +664,11 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
             sin(uTime * 1.5 + position.y * 2.4 + uPhase) * 0.02 +
             sin(uTime * 2.3 + position.x * 6.0 + position.y * 3.0 + uPhase * 1.3) * 0.006);
           transformed.x += sin(uTime * 1.05 + position.y * 1.6 + uPhase * 1.7) * 0.01 * w;
-          vSideR = step(0.0, objectNormal.x);
-          vSideW = smoothstep(0.42, 0.86, abs(objectNormal.x));
+          vSideR = step(0.0, normal.x);
+          vSideW = smoothstep(0.42, 0.86, abs(normal.x));
+          // How squarely this point faces the camera (1 = straight at it).
+          vec4 viewPos = modelViewMatrix * vec4(transformed, 1.0);
+          vFacing = dot(normalize(normalMatrix * normal), normalize(-viewPos.xyz));
           vec2 sideU = uFlip > 0.0 ? aSide.xz : aSide.yw;
           vSideUv = vec2(mix(sideU.x, sideU.y, vSideR), uv.y);`
         );
@@ -687,7 +679,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
           uniform sampler2D uSideL, uSideR;
           uniform float uSideOn, uInside;
           varying vec2 vSideUv;
-          varying float vSideW, vSideR;`
+          varying float vSideW, vSideR, vFacing;`
         )
         .replace(
           "#include <map_fragment>",
@@ -696,10 +688,12 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
             vec4 side = mix(texture2D(uSideL, vSideUv), texture2D(uSideR, vSideUv), vSideR);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * side.rgb, vSideW * smoothstep(0.35, 0.75, side.a));
           }
+          // Facing the visitor: the photo as it is. Turned away: up to 18 % darker.
+          diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.0, 0.75, abs(vFacing)));
           if (!gl_FrontFacing) diffuseColor.rgb *= uInside;`
         );
     };
-    mat.customProgramCacheKey = () => "rail-cloth-3d";
+    mat.customProgramCacheKey = () => "rail-cloth-photo";
     return { mat, u };
   }
 
@@ -853,7 +847,7 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
   function dress(g: Garment, prep: Prepared, views: Views) {
     const left = sideProfile(prep, views.left);
     const right = sideProfile(prep, views.right);
-    const { depth, level } = volumeDepth(prep, left ?? right, g.phase * 3.1);
+    const { depth, level } = volumeDepth(prep, left ?? right);
     fitSide(left, level);
     fitSide(right, level);
     const geo = bodyGeometry(prep, depth, left, right);
@@ -865,14 +859,14 @@ export function createRailScene(opts: RailSceneOptions): RailScene {
     for (const d of g.cloth) d.dispose();
     g.cloth = [geo, tex, back, sideL, sideR].filter((d): d is NonNullable<typeof d> => !!d);
 
-    const frontMat = g.front.material as THREE.MeshStandardMaterial;
-    const backMat = g.back.material as THREE.MeshStandardMaterial;
+    const frontMat = g.front.material as THREE.MeshBasicMaterial;
+    const backMat = g.back.material as THREE.MeshBasicMaterial;
     g.front.geometry = geo;
     g.back.geometry = geo;
     frontMat.map = tex;
     backMat.map = back ?? tex;
     // No back photo: the front shows through, a little darker, so the back reads as the back.
-    backMat.color.setHex(back ? 0xf4f1ec : 0xd2cec8);
+    backMat.color.setHex(back ? 0xffffff : 0xd2cec8);
     for (const u of [g.frontU, g.backU]) {
       u.uLen.value = prep.aspect;
       u.uSideOn.value = sideL || sideR ? 1 : 0;

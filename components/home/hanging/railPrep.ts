@@ -236,13 +236,14 @@ export function prepare(img: HTMLImageElement | ImageBitmap): Prepared {
     y1 = h - 1;
   } else {
     // A hanger hook photographed above the shoulders is a narrow strip at the top: drop it,
-    // the rail has its own hanger.
+    // the rail has its own hanger. Only a really thin strip counts (a hook is a few percent of
+    // the dress's width): a halter neck, tie or narrow collar is part of the dress and stays.
     let widest = 0;
     for (let y = y0; y <= y1; y++) widest = Math.max(widest, rowMax[y] - rowMin[y] + 1);
     if (!panel) {
-      const limit = y0 + Math.round((y1 - y0) * 0.18);
+      const limit = y0 + Math.round((y1 - y0) * 0.12);
       let y = y0;
-      while (y < limit && rowMax[y] - rowMin[y] + 1 < widest * 0.2) y++;
+      while (y < limit && rowMax[y] - rowMin[y] + 1 < widest * 0.07) y++;
       if (y < limit) {
         for (let k = y0; k < y; k++) for (let x = 0; x < w; x++) px[(k * w + x) * 4 + 3] = 0;
         y0 = y;
